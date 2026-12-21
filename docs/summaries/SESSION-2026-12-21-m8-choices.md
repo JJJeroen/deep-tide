@@ -1,7 +1,8 @@
 # Session Handoff - 2026-12-21: the open M8 choices (lost-net bycatch, shot 13, two finals)
 
 **Project:** deep-tide
-**Status:** All four M8 choices the owner decided on 21 Dec are closed. Choice 2 (lost-net bycatch) is built, re-measured
+**Status:** All four M8 choices the owner decided on 21 Dec are closed, and so are the owner's follow-ups to review points
+1-5 (see the follow-up section at the end; 3d3a02e is live). Choice 2 (lost-net bycatch) is built, re-measured
 (80 runs per bot), reviewed in a fresh Opus context and live (3149bd5, 6ebf5fb; GitHub Pages serves them, checked byte for byte and with the browser check on the live site). Choices 1 and 3 are marked final,
 and choice 4 (shot 13) is closed in the docs. Five review points wait on the owner (Open Questions).
 
@@ -81,27 +82,19 @@ noise. "Own-net protected" is the new tune.js column: protected animals drowned 
   review finished. Everything above was re-run from scratch.
 
 ## Open Questions
-Review points for the owner, numbered so each can be answered with fix, accept or defer:
-- [ ] 1. **Does the verdict count lost-net bycatch?** It does now (see Decisions). That moves 24 of the excluder bot's 80
-  runs to "Turtles and sharks came up in the nets with the catch". The wording is off for animals that
-  drowned in a drifting net. Options: keep it, keep it and reword the line, or have the verdict look at netted bycatch only
-  (sim.js `runScore`, one argument).
-- [ ] 2. **The player can't tell their own lost nets from head office's.** Both look the same, and the hover label for both is
-  "Lost net · click to haul it up" (render.js), but only the player's nets cost points. Option: "(yours)" / "(head office's)"
-  in the label, or a tint. It fits the look pass.
-- [ ] 3. **HUD wording.** With no netted bycatch the HUD reads "protected caught 0 + 2 in lost nets", and it doesn't say the
-  nets are yours. Suggested: drop the zero part and say "your lost nets" (ui.js `updateHud`). This one is small.
-- [ ] 4. **Generations: lost nets aren't cleared at a season start.** That is safe only because GEN.HEAL (300 s) is longer
-  than GHOST.life (240 s), so every net frays during the heal. If either number changes, a season-1 net could cost season 2
-  points. Option: clear `S.ghosts` in `beginSeason`, or note the dependency beside `GEN`. It can't happen with the shipped
-  numbers.
-- [ ] 5. **The excluder bot now averages under the steward** (35.9 vs 36.4; it was 38.9). The excluder still clearly beats
-  greedy (+44). Is it fine that "greedy plus an excluder" no longer beats doing nothing? It still does in the bot's best runs.
+The owner answered review points 1-5 the same day: fix 1, 2 and 3, accept 5, investigate 4. All are done; see the follow-up
+section at the end. Still open from the follow-up review, all small:
+- [ ] A. The verdict's "both" line, "came up in the nets with the catch, and more drowned in the ones it lost", is plural
+  ("the ones") even when one lost net did the drowning. A wording that fits any split is "came up with the catch or drowned
+  in the nets it lost". Kept as written for now.
+- [ ] B. When two nets lie at the same wall and the mouse is over one, its white hover label can overlap the other's gold
+  "Your lost net" tag (Watch tool, desktop).
+- [ ] C. On a 390 px phone the HUD line with both kinds ("protected caught 4 · 2 more drowned in your lost nets") takes three
+  lines plus the warmth line. It fits, but it is the tallest the HUD gets. For the look pass.
 
 ## Next Steps
-1. The owner answers Open Questions 1-5 per number.
-2. Daily ocean (M9 part 7; plan docs/plans/2026-11-09-m9-memory-release.md), then the look pass (blind-review P2 list), then
-   the M10 roadmap (the order proposed 2026-11-30).
+1. Daily ocean (M9 part 7; plan docs/plans/2026-11-09-m9-memory-release.md), then the look pass (blind-review P2 list), then
+   the M10 roadmap (the order proposed 2026-11-30). Take Open Questions A-C into the look pass.
 
 ## Files Modified
 - sim.js: GHOST comment, MPA and RUNOFF_PAY "final" notes, score formula comment, `loseNet(x, y, company)`, `entangle`,
@@ -113,3 +106,65 @@ Review points for the owner, numbered so each can be answered with fix, accept o
 - docs/plans/2026-11-02-m8-consequences.md, docs/plans/2026-11-09-m9-memory-release.md, docs/summaries/SESSION-2026-11-02-m8-parts-1-3.md,
   -11-02-m8-part-4, -11-07-m8-part-5, -11-08-m8-score-shape, -11-09-m9-seeded-oceans, -11-21-photo-installable,
   -11-23-follow-animal, -11-23-generations, -11-23-timelapse: the M8 choices marked closed or final.
+
+## Follow-up (2026-12-21): the owner's answers to review points 1-5
+Owner: fix 1, 2 and 3; accept 5 (the excluder averaging under the steward is the rule doing its job, so no change);
+investigate 4.
+- **1. The verdict line now says where the protected animals died** (sim.js:882 `verdict`, which now takes `bycatch` and
+  `ghostBycatch` separately and weighs their sum, as before):
+  - netted only: "The fleet was fed. Turtles and sharks came up in the nets with the catch." (unchanged);
+  - drowned in the player's lost nets only: "... Turtles and sharks drowned in the nets it lost.";
+  - both: "... Turtles and sharks came up in the nets with the catch, and more drowned in the ones it lost."
+  Thresholds are unchanged, so the bot verdict counts above still hold. tune.js buckets verdicts by their first six words,
+  so it counts all three as one line.
+- **2. The player's own lost nets carry a small gold "Your lost net" tag in the run** (render.js:417 `drawGhostTags`). It
+  uses the colour of the player's trawler label and fades as the net frays. Head office's nets stay bare.
+  - The tag is drawn with the other labels, after the darkness and the dead zone, so it doesn't go dark at night (draw order
+    verified by reading drawFrame:743; not looked at in a night frame).
+  - It stays out of photos and the timelapse, like the trawler labels.
+  - The Watch hover label says whose net it is: "Your lost net / Head office's lost net · click to haul it up" (plain "Lost
+    net" outside the run). It replaces the tag on the net under the mouse (render.js:411 `hoveredGhost`).
+  - Both labels stay inside the world at the side walls (render.js:413 `labelX`). Nets often drift against a wall, and the
+    hover label used to be cut off there.
+- **3. The HUD reads naturally in every case** (ui.js:97):
+  - none: "Met 3 · short 1";
+  - netted: "... · protected caught 4";
+  - drowned only: "... · 2 protected drowned in your lost nets";
+  - both: "... · protected caught 4 · 2 more drowned in your lost nets".
+- **4. Generations and lost nets: guaranteed only by the numbers, now caught by a smoke check.**
+  - `beginSeason` (sim.js:959) and `startHeal` leave `S.ghosts` alone on purpose: lost nets are part of the ocean.
+  - A net only goes when `stepGhosts` drops it at `age >= GHOST.life` (sim.js:758; life 240 s, sim.js:51).
+  - Every heal path steps the full `healSteps()` = GEN.HEAL (300 s, sim.js:913) from the season-end save: the worker
+    (heal.js), the page fallback (generations.js) and tune.js `campaign`. So every net, even one lost on the last step, is
+    gone before the next season.
+  - That holds only while GEN.HEAL > GHOST.life, strictly: at exactly 240 the nets survive by a float hair. Checked headless,
+    a 200 s heal carries both test nets into season 2, where the player's would cost the next fleet points.
+  - Clearing the nets in `beginSeason` would change the Generations design, so I left the behaviour alone. Instead there is
+    a comment beside GEN (sim.js:910) and a smoke check that loses two nets, runs the real heal and requires none at the next
+    season. It fails at a 200 s heal (checked).
+  - The smoke's own short-heal campaign (GEN.HEAL 10 / 60) can carry nets over, but it only tests flow and determinism.
+- **5. Accepted, no change.**
+- **Review (fresh-context Opus):** no correctness defects in 1-4. Fixed:
+  - the tag was hidden when the pointer left the canvas over a net (hover test without `ptr.inside`);
+  - labels were cut off at the side walls;
+  - the tag was drawn under the darkness;
+  - the GEN comment said ">=";
+  - the smoke tag check depended on leftover pointer state.
+
+  Still open: A-C above.
+- **Verification:**
+  - Full smoke on an idle machine: 222/222, with 4 new checks: the three verdict wordings (headless), the four HUD cases,
+    the tag on the player's net only (one frame's text calls), the nets fraying during the real heal, and the existing
+    lost-net HUD check updated.
+  - Real browser over http, phone 390x844 (touch) and desktop 1600x900 (mouse). Real taps and clicks for the run, Trawler,
+    water, Watch, "Got it" and "Play again", plus real mouse hover on the player's net, head office's net and a net at the
+    left wall. Checked: all four HUD cases in play, the tag on the player's net only, both hover labels, the wall label
+    whole, the "both" verdict line on the end card of a greedy-played season (quota 100%) on both, no sideways scroll, and
+    no page errors. The same browser check also passes against the live site after the push.
+  - One full run before that had a single failure, "net tool catches animals (caught 0)", in the sandbox section, which this
+    change doesn't touch. It passed in 3 desktop-only re-runs and in the next full run (222/222). The likely cause is
+    inferred, not verified: the check clicks wherever the first grazer happens to be, which can be under a panel. It is an
+    intermittent old check, so look at it if it recurs.
+- Files: sim.js (`verdict`, `runScore` call, GEN comment), ui.js (`updateHud`), render.js (`hoveredGhost`, `labelX`,
+  `drawGhostTags`, `drawCursor` label, `drawFrame`), tools/smoke.js (4 checks added, 1 updated).
+- Commits: 3d3a02e (code; live, GitHub Pages serves it, checked byte for byte), then this handoff update.
