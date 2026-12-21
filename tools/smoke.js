@@ -736,8 +736,9 @@ async function timelapse(b) {
 // The Anthropocene run must not change: a scripted fixed-seed run with every tool, the code before part 5 (GOLDEN_REF, read
 // from git) against the code now, both headless in this node. Not a stored number: node's V8 and the browser's do not agree
 // bit for bit over a long run (an untouched ocean drifts apart after ~40 s between node 22 and Chromium 156; old and new
-// code agree with each other in either). If the sim changes on purpose, move GOLDEN_REF to the commit before that change.
-const GOLDEN_REF = 'b0113aa';
+// code agree with each other in either). If the sim or the score changes on purpose, move GOLDEN_REF to the commit that made
+// that change (3149bd5: protected animals drowned in the player's own lost nets now cost points; the ocean itself ran the same).
+const GOLDEN_REF = '3149bd5';
 const GOLDEN_RUN = `(() => {
   resetWorld('golden-1'); resetDeep('golden-1'); startRun();
   const act = { 20: () => startTrawl(450), 60: () => { EXCLUDER.on = true; startTrawl(790); EXCLUDER.on = false; }, 100: () => loseNet(700, 300), 130: () => releaseInvaders(800, 300),
