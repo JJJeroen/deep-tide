@@ -343,7 +343,7 @@ function report(R, seconds, runs, scenario, rescue, patch, seed) {
 
 function reportAnthro(out, bots, runs, patch, seed) {
   console.log(`scenario=anthro x ${runs} runs per bot  seed=${seed}${patch ? '  patch: ' + patch : ''}`);
-  console.log('bot         score  (sd)   min  max | quota%  met/10  delivered  fish  dump runoff ballast | bio%  water%  lost  recov  bycatch  bankrupt | company trips  ghost kills  dead zone%');
+  console.log('bot         score  (sd)   min  max | quota%  met/10  delivered  fish  dump runoff ballast | bio%  water%  lost  recov  bycatch  bankrupt | company trips  ghost kills (yours prot)  dead zone%');
   for (const b of bots) {
     const R = out[b], avg = f => R.reduce((a, x) => a + f(x), 0) / R.length;
     const m = avg(x => x.score), sd = Math.sqrt(avg(x => (x.score - m) ** 2));
@@ -351,7 +351,7 @@ function reportAnthro(out, bots, runs, patch, seed) {
     for (const x of R) for (const n of x.lost) lostNames[n] = (lostNames[n] || 0) + 1;
     console.log(`${b.padEnd(10)} ${m.toFixed(1).padStart(6)} ${('(' + sd.toFixed(1) + ')').padStart(6)} ${String(Math.min(...R.map(x => x.score))).padStart(5)} ${String(Math.max(...R.map(x => x.score))).padStart(4)} |` +
       ` ${(avg(x => x.quota) * 100).toFixed(0).padStart(6)} ${avg(x => x.met).toFixed(1).padStart(7)} ${avg(x => x.delivered).toFixed(0).padStart(10)} ${avg(x => x.fish).toFixed(0).padStart(5)} ${avg(x => x.dumped).toFixed(0).padStart(5)} ${avg(x => x.runoff).toFixed(0).padStart(6)} ${avg(x => x.ballast).toFixed(0).padStart(7)} |` +
-      ` ${(avg(x => x.bio) * 100).toFixed(0).padStart(4)} ${(avg(x => x.water) * 100).toFixed(0).padStart(7)} ${avg(x => x.lost.length).toFixed(1).padStart(5)} ${avg(x => x.recovered.length).toFixed(1).padStart(6)} ${avg(x => x.bycatch).toFixed(1).padStart(8)} ${(R.filter(x => x.bankrupt).length + '/' + R.length).padStart(9)} | ${avg(x => x.companyTrips).toFixed(1).padStart(13)} ${avg(x => x.ghostKills).toFixed(1).padStart(12)} ${(avg(x => x.hypPeak) * 100).toFixed(1).padStart(11)}` +
+      ` ${(avg(x => x.bio) * 100).toFixed(0).padStart(4)} ${(avg(x => x.water) * 100).toFixed(0).padStart(7)} ${avg(x => x.lost.length).toFixed(1).padStart(5)} ${avg(x => x.recovered.length).toFixed(1).padStart(6)} ${avg(x => x.bycatch).toFixed(1).padStart(8)} ${(R.filter(x => x.bankrupt).length + '/' + R.length).padStart(9)} | ${avg(x => x.companyTrips).toFixed(1).padStart(13)} ${avg(x => x.ghostKills).toFixed(1).padStart(12)} ${('(' + avg(x => x.ghostBycatch || 0).toFixed(1) + ')').padStart(12)} ${(avg(x => x.hypPeak) * 100).toFixed(1).padStart(11)}` +
       (Object.keys(lostNames).length ? '   lost: ' + Object.entries(lostNames).map(([n, c]) => n + ' ' + c).join(', ') : ''));
     console.log(' '.repeat(11) + 'parts: ' + R[0].parts.map((p, i) => p.label.replace(/ \(.*/, '') + ' ' + avg(x => x.parts[i].pts).toFixed(1)).join(' | '));
     const vs = {}; // which end-of-run verdict line each run got (first words of the line)

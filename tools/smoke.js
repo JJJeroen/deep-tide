@@ -194,10 +194,29 @@ async function desktop(b) {
   check('run: head office\'s pass raises none of the player\'s trawl tips', await count(p, () => !['trawl', 'prot', 'scar'].some(id => C.shown.has(id))),
     await count(p, () => [...C.shown].join(',')));
   await p.evaluate(() => setHints(false));
+  // M8 choice 2 (owner, 21 Dec): a protected animal drowned in a net the player's own trawler lost is scored bycatch; one drowned
+  // in a net head office's trawler lost is not. Headless first: the trawl path tags the net, and a save and load keeps the tag.
+  const tags = simContext().run(`(() => { resetWorld('nets'); GHOST.lose = 1; startTrawl(300, true); startTrawl(500); for (let i = 0; i < 300 && S.trawlers.length; i++) step(1 / 30);
+    const t = S.ghosts.map(g => g.company).join(); loadOcean(JSON.parse(JSON.stringify(oceanState(), jsonPack), jsonUnpack)); return t + '|' + S.ghosts.map(g => g.company).join(); })()`);
+  check('ghost nets: a lost net remembers whose trawler lost it, also through a save and load', tags === 'true,false|true,false', tags);
+  const gb = await p.evaluate(() => {
+    const g = S.game, b0 = g.bycatch, k0 = g.ghostKills, p0 = g.ghostProt, y0 = g.ghostBycatch;
+    loseNet(900, 300); loseNet(1100, 300, true); const own = S.ghosts[S.ghosts.length - 2], ho = S.ghosts[S.ghosts.length - 1];
+    const prot = S.agents.filter(a => !a.dead && RUN_PROTECTED[a.t]), fish = S.agents.find(a => !a.dead && a.t === GRAZER);
+    if (prot.length < 2 || !fish) return { missing: 'needs 2 protected animals and a grazer alive: ' + prot.length + (fish ? '' : ', no grazer') };
+    entangle(own, prot[0]); entangle(ho, prot[1]); entangle(own, fish); updateHud();
+    return { own: own.company === false, ho: ho.company === true, kills: g.ghostKills - k0, prot: g.ghostProt - p0, ours: g.ghostBycatch - y0, byc: g.bycatch - b0, hud: document.getElementById('hudSub').textContent };
+  });
+  check('run: a protected animal drowned in the player\'s lost net is scored bycatch, one in head office\'s is not (HUD shows it)',
+    gb.own && gb.ho && gb.kills === 3 && gb.prot === 2 && gb.ours === 1 && gb.byc === 0 && /protected caught \d+ \+ [1-9]\d* in lost nets/.test(gb.hud), JSON.stringify(gb));
   await p.evaluate(() => { for (let i = 0; i < 30 * 536; i++) step(1 / 30); }); // sim to just before the end, then let the page finish it
   await p.waitForFunction(() => !document.getElementById('end').hidden, null, { timeout: 15000 }).catch(() => {});
   check('run: end screen appears after 10:00', await p.isVisible('#end'));
   check('run: end screen has a verdict', await count(p, () => document.getElementById('endCard').innerText.trim().length > 40));
+  check('run: the end screen scores the lost-net bycatch and says whose nets drowned what', await count(p, () => {
+    const r = S.game.result; if (!r) return false; const t = document.getElementById('endCard').innerText, line = 'Protected animals drowned in your lost nets (' + r.ghostBycatch + ')';
+    return r.ghostBycatch >= 1 && r.parts.some(q => q.label === line && q.pts === -r.ghostBycatch) && t.includes(line) && t.includes('in nets your trawler lost, on your score') && t.includes('in head office\'s)');
+  }), await count(p, () => S.game.result ? JSON.stringify({ own: S.game.result.ghostBycatch, prot: S.game.result.ghostProt }) : 'no result'));
   check('run: end screen names the ocean and links to it', await count(p, () => /^[0-9a-z]{6}$/.test(SEED) && document.getElementById('endCard').innerText.includes('ocean ' + SEED + '.') && !!document.querySelector(`#endCard a[href="?seed=${SEED}"]`)));
   await shot(p, '4-end');
   errorCheck('run');

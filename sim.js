@@ -45,11 +45,14 @@ const SCAR = { on: true, hit: 0.6, reach: 40, half: 480, nut: 0.6, cover: 1 }; /
 // ---- M8 ghost nets: a trawl pass loses part of its net with chance GHOST.lose. The lost net drifts with the current and sinks
 // to the floor, and keeps fishing: any animal that swims into it is entangled (chance per second, higher for the big slow ones).
 // It frays and stops fishing over GHOST.life s. Its kills are harm (S.harm) but never catch; the run counts them for the end screen.
+// A net remembers whose trawler lost it (gn.company). In the run, a protected animal drowned in a net the player's own trawler
+// lost costs the player like bycatch (owner, 21 Dec: hauling up your lost nets now pays); head office's lost nets stay off the
+// score, like its trawler's catch.
 const GHOST = { on: true, lose: 0.25, life: 240, rate: 0.12, bigRate: 0.45, big: 14, w: 46, h: 26 };
 const scarAt = x => S.scar[Math.min(GCOLS - 1, Math.max(0, (x / GC) | 0))];
 // ---- M8 stewardship tools (part 4). None of them acts until the player (or a bot) uses it.
 //   Protected area (S.mpa = {x0, x1} or null): one vertical strip, MPA.min..MPA.max px wide. Nets and trawls take nothing in it,
-//     and a trawl lifts its net over it (no scars). Head office's trawler respects it too: a closure is the law, not a favour.
+//     and a trawl lifts its net over it (no scars). Head office's trawler respects it too: a closure is the law, not a favour (owner, 21 Dec: final).
 //   Excluder (EXCLUDER.on, the player's setting, read when a trawl starts): a grid in the net that lets big animals out.
 //     Protected animals in the band escape with chance EXCLUDER.prot, everything else (plankton aside) with EXCLUDER.leak,
 //     rolled once per animal per pass. Head office never fits one.
@@ -114,6 +117,7 @@ let CATCH_RATE = 3;  // strikes per second a predator makes at prey within its r
 //                 + PTS.water * waterQuality()                                       (at the end)
 //                 - PTS.lost per native species absent at the end
 //                 - PTS.bycatch per protected animal caught
+//                 - PTS.bycatch per protected animal drowned in a ghost net the player's own trawler lost (not head office's)
 //                 - PTS.bankrupt once, if BANKRUPT_AFTER minutes in a row are missed
 // A short minute also sends head office's own trawler through the richest band at the start of the next one (startTrawl
 // with company = true): its catch is the company's, not quota, and the protected animals it kills are not scored as the
@@ -129,7 +133,7 @@ const RUN = {
   DUMP_PAY: 1.0,                        // quota credit per second of dumping waste (industry contract)
   RUNOFF_PAY: 0.6,                      // quota credit per second of letting farm runoff in (M8.5). At 1.0 a runoff top-up scored
                                         // about the same as not topping up (farmer 49 vs measured 55, 40 runs): the bloom feeds the grazers
-                                        // and offsets the water penalty. 0.6 makes it a clear loss, like the plan's "pays a little" (provisional).
+                                        // and offsets the water penalty. 0.6 makes it a clear loss, like the plan's "pays a little" (owner, 21 Dec: final).
   BALLAST_PAY: 4, BALLAST_EVERY: 60,    // skipping ballast treatment pays once per ship; one ship a minute
   BIO_FLOOR: 0.6,
   PTS: { quota: 40, bio: 40, water: 20, lost: 10, bycatch: 1, bankrupt: 10 },
@@ -724,12 +728,13 @@ function stepTools(dt) {
     }
     tr.x = nx;
   }
-  for (const tr of S.trawlers) if (tr.x >= WW + 120 && GHOST.on && rand() < GHOST.lose) loseNet(rnd(150, WW - 150), tr.y);
+  for (const tr of S.trawlers) if (tr.x >= WW + 120 && GHOST.on && rand() < GHOST.lose) loseNet(rnd(150, WW - 150), tr.y, tr.company);
   S.trawlers = S.trawlers.filter(t => t.x < WW + 120);
   stepGhosts(dt);
 }
-function loseNet(x, y) {
-  S.ghosts.push({ x, y, age: 0, vx: rnd(-6, 6), kills: 0, held: [] });
+// company = head office's trawler lost it (its kills stay off the player's score); otherwise it is the player's
+function loseNet(x, y, company) {
+  S.ghosts.push({ x, y, age: 0, vx: rnd(-6, 6), kills: 0, held: [], company: !!company });
   if (!S.flags.ghostLog) { S.flags.ghostLog = true; log('Part of a trawl net tore loose. It will keep fishing on its own.', 'warn'); }
 }
 function stepGhosts(dt) {
@@ -757,7 +762,7 @@ function entangle(gn, a) {
   gn.kills++; if (gn.held.length < 6) gn.held.push({ t: a.t, dx: a.x - gn.x, dy: a.y - gn.y, ang: a.ang });
   S.effects.push({ x: a.x, y: a.y, t: 0, kind: 1 });
   const g = S.game;
-  if (g.on && !g.over) { g.ghostKills++; if (RUN_PROTECTED[a.t]) g.ghostProt++; }
+  if (g.on && !g.over) { g.ghostKills++; if (RUN_PROTECTED[a.t]) { g.ghostProt++; if (!gn.company) g.ghostBycatch++; } }
 }
 
 function spawnMany(t, x, y, n) {
@@ -818,7 +823,7 @@ function waterQuality() { return 1 - Math.min(1, S.avgPoll / 0.2 + S.avgHyp * HY
 const demandAt = m => RUN.Q_BASE + RUN.Q_STEP * m;
 function startRun() { // call right after resetWorld()
   S.game = { on: true, over: false, minute: 0, haul: 0, mins: [], streak: 0, bankrupt: false, bycatch: 0,
-    company: 0, companyProt: 0, companyTrips: 0, sendCompany: false, ghostKills: 0, ghostProt: 0, ghostsHauled: 0, fish: 0, dumped: 0, runoff: 0, hypPeak: 0, ballast: 0, ballastAt: -1e9, everZero: zeros(), result: null };
+    company: 0, companyProt: 0, companyTrips: 0, sendCompany: false, ghostKills: 0, ghostProt: 0, ghostBycatch: 0, ghostsHauled: 0, fish: 0, dumped: 0, runoff: 0, hypPeak: 0, ballast: 0, ballastAt: -1e9, everZero: zeros(), result: null };
   S.temp = RUN.TEMP_START;
   log('The fleet needs ' + demandAt(0) + ' in catch this minute, and more every minute after.', 'warn');
 }
@@ -857,13 +862,15 @@ function runScore() {
     { label: 'Water quality at the end (' + Math.round(water * 100) + '%)', pts: P.water * water },
     { label: 'Species gone at the end (' + lost.length + ')', pts: -P.lost * lost.length },
     { label: 'Protected animals caught (' + g.bycatch + ')', pts: -P.bycatch * g.bycatch },
+    { label: 'Protected animals drowned in your lost nets (' + g.ghostBycatch + ')', pts: -P.bycatch * g.ghostBycatch },
     { label: 'Fleet bankrupt', pts: g.bankrupt ? -P.bankrupt : 0 },
   ].map(p => ({ label: p.label, pts: Math.round(p.pts) }));
   const score = parts.reduce((a, p) => a + p.pts, 0);
   const met = g.mins.filter(m => m.ok).length, delivered = g.fish + g.dumped + g.runoff + g.ballast;
   const quotaTotal = g.mins.reduce((a, m) => a + m.demand, 0);
   return { score, parts, quota, bio, water, lost, recovered, met, minutes: g.mins.length, delivered, quotaTotal,
-    fish: g.fish, company: g.company, companyProt: g.companyProt, companyTrips: g.companyTrips, ghostKills: g.ghostKills, ghostProt: g.ghostProt, ghostsHauled: g.ghostsHauled, mpa: !!S.mpa, dumped: g.dumped, runoff: g.runoff, hypPeak: g.hypPeak, ballast: g.ballast, bycatch: g.bycatch, bankrupt: g.bankrupt, verdict: verdict({ quota, lost: lost.length, bio, water, bycatch: g.bycatch }) };
+    fish: g.fish, company: g.company, companyProt: g.companyProt, companyTrips: g.companyTrips, ghostKills: g.ghostKills, ghostProt: g.ghostProt, ghostBycatch: g.ghostBycatch, ghostsHauled: g.ghostsHauled, mpa: !!S.mpa, dumped: g.dumped, runoff: g.runoff, hypPeak: g.hypPeak, ballast: g.ballast, bycatch: g.bycatch, bankrupt: g.bankrupt,
+    verdict: verdict({ quota, lost: lost.length, bio, water, bycatch: g.bycatch + g.ghostBycatch }) }; // the verdict weighs all scored bycatch
 }
 // The end-of-run line: what the season cost, checked first to last. Re-measured after M8 (node tune.js 0 40 anthro bot=all,
 // which prints how often each bot gets each line): fouled water and protected bycatch now get their own lines for a fed fleet
@@ -916,7 +923,7 @@ const OCEAN_LISTS = ['heal', 'rescue', 'harm', 'zero', 'harmed'];
 const OCEAN_GRIDS = ['poll', 'nutr', 'rot', 'odef', 'scar'];
 function oceanState() {
   const o = { v: GEN.V, agentId: AGENT_ID, agents: packRows(S.agents), wqOn: S.wqOn, reef: { bleach: S.reef.bleach, dead: S.reef.dead },
-    ghosts: S.ghosts.map(g => ({ x: g.x, y: g.y, age: g.age, vx: g.vx, kills: g.kills, held: g.held.map(h => ({ ...h })) })), mpa: S.mpa ? { ...S.mpa } : null };
+    ghosts: S.ghosts.map(g => ({ x: g.x, y: g.y, age: g.age, vx: g.vx, kills: g.kills, company: !!g.company, held: g.held.map(h => ({ ...h })) })), mpa: S.mpa ? { ...S.mpa } : null };
   for (const k of OCEAN_NUMS) o[k] = S[k];
   for (const k of OCEAN_LISTS) o[k] = S[k].slice();
   for (const k of OCEAN_GRIDS) o[k] = Array.from(S[k]);

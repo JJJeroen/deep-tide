@@ -93,7 +93,7 @@ function updateHud() {
   bar.firstElementChild.style.width = Math.min(100, haul / demand * 100) + '%';
   bar.classList.toggle('met', haul >= demand);
   const met = g.mins.filter(x => x.ok).length, missed = g.mins.length - met;
-  let sub = 'Met ' + met + ' · short ' + missed + (g.bycatch ? ' · protected caught ' + g.bycatch : '') + '<br>Warmth ' + Math.round(S.temp * 100) + '% and rising';
+  let sub = 'Met ' + met + ' · short ' + missed + (g.bycatch || g.ghostBycatch ? ' · protected caught ' + g.bycatch + (g.ghostBycatch ? ' + ' + g.ghostBycatch + ' in lost nets' : '') : '') + '<br>Warmth ' + Math.round(S.temp * 100) + '% and rising';
   if (g.bankrupt) sub += '<br><span class="warn">The fleet is bankrupt.</span>';
   else if (g.streak > 0) sub += '<br><span class="warn">' + g.streak + ' short in a row. ' + RUN.BANKRUPT_AFTER + ' and the fleet goes under.</span>';
   document.getElementById('hudSub').innerHTML = sub;
@@ -119,6 +119,10 @@ function showEnd() {
     return `<span class="ghost"><img src="${c.toDataURL()}" alt="">${name}</span>`;
   };
   const lost = r.lost.length ? r.lost.map(ghost).join(' ') : 'none';
+  // whose lost nets drowned the protected ones: the player's count against the score, head office's do not
+  const gOwn = r.ghostBycatch, gHo = r.ghostProt - r.ghostBycatch;
+  const ghostProt = !r.ghostProt ? '' : `, ${r.ghostProt} of them protected` + (gOwn && gHo ? ` (${gOwn} in nets your trawler lost, on your score; ${gHo} in head office's)`
+    : gOwn ? ' (nets your trawler lost: on your score)' : ' (nets head office\'s trawler lost: not on your score)');
   const st = RUN.STEWARD;
   document.getElementById('endCard').innerHTML = `
     <h2>${C ? C.title : fmtClock(RUN.DUR) + '. The season is over.'}</h2>
@@ -134,7 +138,7 @@ function showEnd() {
       <tr><td>Gone at the end</td><td>${lost}</td></tr>
       <tr><td>Lost, then came back</td><td>${list(r.recovered)}</td></tr>
       <tr><td>Protected animals caught</td><td>${r.bycatch}</td></tr>
-      ${r.ghostKills || r.ghostsHauled ? `<tr><td>Lost nets</td><td>${r.ghostKills ? `killed ${r.ghostKills} animal${r.ghostKills > 1 ? 's' : ''}, ${r.ghostProt} of them protected, after the trawl was gone` : 'killed nothing'}${r.ghostsHauled ? ` · you hauled up ${r.ghostsHauled}` : ''}</td></tr>` : ''}
+      ${r.ghostKills || r.ghostsHauled ? `<tr><td>Lost nets</td><td>${r.ghostKills ? `killed ${r.ghostKills} animal${r.ghostKills > 1 ? 's' : ''}${ghostProt}, after the trawl was gone` : 'killed nothing'}${r.ghostsHauled ? ` · you hauled up ${r.ghostsHauled}` : ''}</td></tr>` : ''}
       ${r.mpa ? `<tr><td>Protected area</td><td>a strip closed to fishing at the end</td></tr>` : ''}
       ${r.companyTrips ? `<tr><td>Head office's trawlers</td><td>${r.companyTrips} trip${r.companyTrips > 1 ? 's' : ''} after short minutes · took ${Math.round(r.company)} in fish · killed ${r.companyProt} protected (not on your score; the ocean paid)</td></tr>` : ''}
     </table>
