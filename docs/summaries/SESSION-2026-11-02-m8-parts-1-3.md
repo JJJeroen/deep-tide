@@ -28,7 +28,7 @@
     Two bottom trawls: upwelling averages 0.79 of normal over 600-1500 s (low 0.64), against 0.98 (low 0.81) without the effect.
     Bottom scenario, 30 runs, on vs off: grazer recovery 166 vs 145 s, shark 195 vs 156 s. Bots unchanged within noise (steward 39.4).
 - [ ] Score shape (plan "Open"): re-measure the steward and the verdict lines after part 5.
-- [ ] Phone toolbar: part 4 adds a button and a toggle. Check 390 px.
+- [x] Phone toolbar: part 4 adds a button and a toggle. Check 390 px. **Closed 2026-12-21:** checked in part 4; one line + two rows since 16 Nov, the Pollute selector no longer wraps (shot 13).
 
 ## Next Steps
 1. **M8.4** (own session): add the Protected-area tool (a drag strip with min 200 px and max WW/3; nets and trawls do nothing inside it). Add the excluder toggle on the trawler (protected species escape 90%, haul -15%). Add Watch-click retrieval of ghost nets. Add bots `reserve` and `excluder` to BOT_LIB in tune.js. Add smoke checks.

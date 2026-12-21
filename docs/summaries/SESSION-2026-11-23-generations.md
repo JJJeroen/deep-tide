@@ -84,7 +84,7 @@
 - [ ] Heal 300 s is my call from the numbers above (owner said start at 600 and tune). Recommendation: try a campaign.
 - [ ] The tune.js batches above ran before the boundary recount fix; it changes about 1 boundary in 1000, so the numbers stand.
 - [ ] Node vs browser V8 drift (pre-existing): tune.js runs are the same oceans as the page, not bit for bit the same runs.
-- [ ] Carried over: earlier phone/follow/timelapse items, the P2/P3 review lists, M8 questions, part 7 (daily ocean).
+- [ ] Carried over: earlier phone/follow/timelapse items, the P2/P3 review lists, M8 questions (closed 2026-12-21), part 7 (daily ocean).
 
 ## Next Steps
 1. Owner plays a Generations campaign (desktop and phone): heal feel, wording, whether greedy's decline is visible enough.

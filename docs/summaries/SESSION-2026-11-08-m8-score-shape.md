@@ -49,10 +49,10 @@ Batches swing a lot (excluder 30.5 vs 41.8, reserve 60.8 vs 54.8): sd is 13-42 p
 - tune.js: verdict counts per bot in the anthro report.
 
 ## Open Questions
-- [ ] **Runoff pay**: keep 0.6 (a clear loss, like the plan's "pays a little") or back to 1.0 (a gamble about as good as not topping up)?
-- [ ] **Ghost-net kills are not scored**, so hauling up lost nets earns nothing (tidy -2.7 vs greedy -5.7, within noise). The 2 Nov note kept them unscored "until part 4 gives the player a counter-move"; part 4 added retrieval but never decided. Option: count protected animals killed by the player's own lost nets as bycatch (head office's kills stay off the score, per the owner's 2 Nov call). Small effect (greedy's lost nets kill ~6 animals a run, some protected).
-- [ ] Phone toolbar: the plastic/runoff selector wraps onto the row below Pollute; fold into "group the harm tools".
-- [ ] Still open from M8.4: head office respecting the protected area.
+- [x] **Runoff pay**: keep 0.6 (a clear loss, like the plan's "pays a little") or back to 1.0 (a gamble about as good as not topping up)? **Final 2026-12-21 (owner):** 0.6.
+- [x] **Ghost-net kills are not scored**, so hauling up lost nets earns nothing (tidy -2.7 vs greedy -5.7, within noise). The 2 Nov note kept them unscored "until part 4 gives the player a counter-move"; part 4 added retrieval but never decided. Option: count protected animals killed by the player's own lost nets as bycatch (head office's kills stay off the score, per the owner's 2 Nov call). Small effect (greedy's lost nets kill ~6 animals a run, some protected). **Built 2026-12-21 (owner's pick):** protected animals drowned in the player's own lost nets are scored bycatch; head office's stay off the score. Bots re-measured in docs/summaries/SESSION-2026-12-21-m8-choices.md.
+- [x] Phone toolbar: the plastic/runoff selector wraps onto the row below Pollute; fold into "group the harm tools". **Closed 2026-12-21:** no longer wraps (shot 13 re-shot on main).
+- [x] Still open from M8.4: head office respecting the protected area. **Final 2026-12-21 (owner):** it keeps respecting it.
 
 ## Next Steps
 1. Owner playtest of runoff and the new end-screen lines (play a run greedily, one with dumping, one doing nothing).

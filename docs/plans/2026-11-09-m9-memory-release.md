@@ -3,7 +3,7 @@
 From the 1 Nov roadmap: seeded oceans, the shifting-baselines campaign, follow one animal, photo mode and a timelapse, and
 release (GitHub Pages has been live since 1 Nov; what's left is making it installable). The owner said "carry on with M9" on
 9 Nov. The open M8 questions (runoff pay, scoring ghost-net kills, phone toolbar, head office vs the protected area) are still
-open and don't block anything here.
+open and don't block anything here. (All four closed 2026-12-21: docs/summaries/SESSION-2026-12-21-m8-choices.md.)
 
 ## Ground rules (as in M8)
 - sim.js and deep.js stay DOM-free and headless. Render-only parts must not change the sim.

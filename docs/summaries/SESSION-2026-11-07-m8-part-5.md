@@ -33,9 +33,9 @@
 - Fresh-context review (opus): nothing blocking; untouched path confirmed clean. Fixed: a 1e-3 cut-off deleted ~6% of sinking rot; very warm water (> 0.83) counted as oxygen-short everywhere once runoff existed (shortfall now measured against min(0.8, saturation)); smoke test left a 50% dead zone for the later checks; P key repeat flipped the kind; switch-off could strand rot from live bloom plankton; selects keep focus after a pick (now blurred); water line printed for non-water scenarios. Not changed: the pollution tip's "above 85% clean" wording (still right for plastic); the kind carrying over between games (on purpose).
 
 ## Open Questions
-- [ ] **Runoff vs not polluting**: farmer ≈ measured on average (49.1 vs 55.0), with a much wider spread. The bloom feeds the grazers, which offsets the water penalty. Plastic is a clear loss (20.0). The plan said runoff "pays a little"; it pays the same as waste (1.0/s). Keep it, or lower RUNOFF_PAY (e.g. 0.6) so runoff is a clear loss too?
-- [ ] Phone toolbar: still 4 rows, no overflow, but the kind selector wraps onto the row below Pollute. Fold into the "group the harm tools" question from M8.4.
-- [ ] Still open from M8.4: head office respecting the protected area; the 4-row phone toolbar.
+- [x] **Runoff vs not polluting**: farmer ≈ measured on average (49.1 vs 55.0), with a much wider spread. The bloom feeds the grazers, which offsets the water penalty. Plastic is a clear loss (20.0). The plan said runoff "pays a little"; it pays the same as waste (1.0/s). Keep it, or lower RUNOFF_PAY (e.g. 0.6) so runoff is a clear loss too? **Final 2026-12-21 (owner):** RUNOFF_PAY 0.6 (set 8 Nov).
+- [x] Phone toolbar: still 4 rows, no overflow, but the kind selector wraps onto the row below Pollute. Fold into the "group the harm tools" question from M8.4. **Closed 2026-12-21:** shot 13 re-shot on main: the selector sits in the one-line setting row, no wrap (see docs/summaries/SESSION-2026-12-21-m8-choices.md).
+- [x] Still open from M8.4: head office respecting the protected area; the 4-row phone toolbar. **Closed 2026-12-21:** head office keeps respecting it (owner, final); the toolbar is one line + two rows since 16 Nov.
 - [ ] Score shape: M8 is complete, so re-check the verdict lines against the bots (steward 35-36, measured 55, greedy 4, plunder -73).
 
 ## Next Steps

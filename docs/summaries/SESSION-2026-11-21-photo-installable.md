@@ -50,7 +50,7 @@ open lists from 16 Nov (blind-review P2/P3, campaign questions a-f, M8 questions
 - [ ] Nit left: F (like every key) does nothing while the Warmth slider has focus.
 - [ ] Carried over, unchanged: blind-review P2/P3 list (SESSION-2026-11-16-phone-toolbar.md), campaign a-f
   (docs/plans/2026-11-09-m9-memory-release.md part 5), M8 questions (runoff pay 0.6 provisional, scoring ghost-net kills,
-  head office vs protected area).
+  head office vs protected area; all closed 2026-12-21, see docs/summaries/SESSION-2026-12-21-m8-choices.md).
 
 ## Next Steps
 1. M9 part 3: follow one animal (plan part 3: zoom + x-centre camera transform through toWorld/picking/cursor; sim fields

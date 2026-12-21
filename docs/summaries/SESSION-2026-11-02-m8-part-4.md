@@ -45,8 +45,8 @@
 - Fresh-context review (opus): no blocking bugs; untouched-ocean RNG path unchanged. Fixed: multi-touch pointerup, net drawn lifted where the sim still fished, E key repeat, click slop in screen px, unused field.
 
 ## Open Questions
-- [ ] Phone toolbar is 4 rows at 390 px (no overflow). Group the harm tools if it feels too tall.
-- [ ] Head office respecting the protected area: confirm.
+- [x] Phone toolbar is 4 rows at 390 px (no overflow). Group the harm tools if it feels too tall. **Closed 2026-12-21:** superseded by the 16 Nov phone toolbar (one line + two rows); shot 13 re-shot, see docs/summaries/SESSION-2026-12-21-m8-choices.md.
+- [x] Head office respecting the protected area: confirm. **Final 2026-12-21 (owner):** head office keeps respecting it.
 - [ ] Score shape: re-measure the steward and verdicts after part 5 (unchanged).
 
 ## Next Steps

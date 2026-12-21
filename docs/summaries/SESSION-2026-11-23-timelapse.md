@@ -21,7 +21,7 @@
 - [ ] NOT measured on a real phone. Headless (software rendering) the recording draw costs about 5 ms per frame at 1x (25% of a normal frame, once per 2 sim seconds, i.e. every 0.5 s real at 4x). Reviewer's guess: share may be higher on a GPU phone. If the owner sees a stutter every couple of seconds at 4x: record on a frame with no sim step, or every 4 s at 4x.
 - [ ] JPEG encoding (toBlob) is asynchronous but may run on the main thread in some browsers; not verified on Safari/iOS.
 - [ ] Owner has not seen it on a real phone/desktop. The caption and button wording are mine.
-- [ ] Carried over: follow-animal and phone items, P2/P3 review list, campaign questions a-f, M8 questions.
+- [ ] Carried over: follow-animal and phone items, P2/P3 review list, campaign questions a-f, M8 questions (closed 2026-12-21).
 
 ## Next Steps
 1. Owner tries it on a phone (timelapse smoothness, size of the picture on the end card).

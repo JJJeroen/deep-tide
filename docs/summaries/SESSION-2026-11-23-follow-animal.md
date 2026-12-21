@@ -23,7 +23,7 @@
 - [ ] Not tried by the owner on a real phone (tap to follow, card size, zoom level 1.5 on 390 wide).
 - [ ] Animals near the left/right world edge cannot be centred (view clamps to the world); on desktop they can sit behind the title/species panels.
 - [ ] Follow for deep-layer animals and the whale not built (plan said "an animal"; sunlit only).
-- [ ] Carried over: P2/P3 review list, campaign a-f, M8 questions, real-phone install/photo test.
+- [ ] Carried over: P2/P3 review list, campaign a-f, M8 questions (closed 2026-12-21), real-phone install/photo test.
 
 ## Next Steps
 1. M9 part 4: timelapse on the end screen (recorded thumbnails every 2 s); could carry the end-screen photo.

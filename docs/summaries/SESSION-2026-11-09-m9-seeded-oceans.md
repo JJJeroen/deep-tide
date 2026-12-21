@@ -34,7 +34,7 @@
 ## Open Questions
 - [ ] Campaign (plan part 5, a-f): length, healing between seasons, new mode or the run, demand/warming carry-over, scoring, saving.
 - [ ] Daily ocean (part 7): wanted?
-- [ ] Still open from 8 Nov: runoff pay 0.6, scoring ghost-net kills, phone toolbar grouping, head office vs the protected area.
+- [x] Still open from 8 Nov: runoff pay 0.6, scoring ghost-net kills, phone toolbar grouping, head office vs the protected area. **All closed 2026-12-21** (docs/summaries/SESSION-2026-12-21-m8-choices.md).
 
 ## Next Steps
 1. M9 parts 2 + 6 in one session: photo mode (camera button + F, 2x PNG), installable (manifest, icons, service worker).

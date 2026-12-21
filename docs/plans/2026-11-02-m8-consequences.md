@@ -27,7 +27,8 @@ Render: flattened, grey seabed strip and broken coral along the scar; fades as i
 Each trawl has a chance (25%) to lose part of its net; a net click in the run has a small chance (5%). A ghost net is a sim
 object `{x, y, w, age}` drifting with the current and sinking slowly; it entangles any non-plankton animal that touches it
 (per-second chance, highest for turtles/sharks/mantas, the big slow ones), and breaks down after ~4 min (fishing for nothing).
-Kills count as harm (S.harm) but never as catch. Retrieval comes with part 4.
+Kills count as harm (S.harm) but never as catch. Retrieval comes with part 4. (2026-12-21, owner: protected animals drowned in the
+player's own lost nets now count as bycatch in the run's score; head office's lost nets stay off it.)
 Render: a pale, torn mesh with floats, animals caught in it. Hint on first ghost-net death.
 
 ## 4. Protected areas + bycatch excluders (+ ghost-net retrieval)
@@ -59,5 +60,6 @@ Handoff after each session in docs/summaries.
 
 ## Open (not blocking, flagged for the owner)
 - Score shape: parts 1, 3 and 5 add new ways to lose points; the steward reference and the verdict lines get re-measured at the end.
-  Done 2026-11-08 (docs/summaries/SESSION-2026-11-08-m8-score-shape.md): weights unchanged, steward stays 36, verdict lines rewritten (fouled water and bycatch get their own lines), runoff pay 0.6 (provisional).
+  Done 2026-11-08 (docs/summaries/SESSION-2026-11-08-m8-score-shape.md): weights unchanged, steward stays 36, verdict lines rewritten (fouled water and bycatch get their own lines), runoff pay 0.6 (provisional; final 2026-12-21, owner). Head office keeps respecting the protected area (final 2026-12-21, owner).
 - Phone toolbar: part 4 adds one button (Protected area) and one toggle. If the bar overflows on 390 px, group the harm tools.
+  Closed 2026-12-21: the 16 Nov phone toolbar (one line + two rows) holds it; the Pollute selector no longer wraps (shot 13).
