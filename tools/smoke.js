@@ -199,6 +199,9 @@ async function desktop(b) {
   const tags = simContext().run(`(() => { resetWorld('nets'); GHOST.lose = 1; startTrawl(300, true); startTrawl(500); for (let i = 0; i < 300 && S.trawlers.length; i++) step(1 / 30);
     const t = S.ghosts.map(g => g.company).join(); loadOcean(JSON.parse(JSON.stringify(oceanState(), jsonPack), jsonUnpack)); return t + '|' + S.ghosts.map(g => g.company).join(); })()`);
   check('ghost nets: a lost net remembers whose trawler lost it, also through a save and load', tags === 'true,false|true,false', tags);
+  const vl = simContext().run(`[[10, 0], [0, 10], [6, 4]].map(([b, y]) => verdict({ quota: 1, lost: 0, bio: 1, water: 1, bycatch: b, ghostBycatch: y })).join('|')`);
+  check('verdict: the bycatch line says where the protected animals died (netted, drowned in the lost nets, both)', vl === ['came up in the nets with the catch.', 'drowned in the nets it lost.',
+    'came up in the nets with the catch, and more drowned in the ones it lost.'].map(e => 'The fleet was fed. Turtles and sharks ' + e).join('|'), vl);
   const gb = await p.evaluate(() => {
     const g = S.game, b0 = g.bycatch, k0 = g.ghostKills, p0 = g.ghostProt, y0 = g.ghostBycatch;
     loseNet(900, 300); loseNet(1100, 300, true); const own = S.ghosts[S.ghosts.length - 2], ho = S.ghosts[S.ghosts.length - 1];
@@ -208,7 +211,20 @@ async function desktop(b) {
     return { own: own.company === false, ho: ho.company === true, kills: g.ghostKills - k0, prot: g.ghostProt - p0, ours: g.ghostBycatch - y0, byc: g.bycatch - b0, hud: document.getElementById('hudSub').textContent };
   });
   check('run: a protected animal drowned in the player\'s lost net is scored bycatch, one in head office\'s is not (HUD shows it)',
-    gb.own && gb.ho && gb.kills === 3 && gb.prot === 2 && gb.ours === 1 && gb.byc === 0 && /protected caught \d+ \+ [1-9]\d* in lost nets/.test(gb.hud), JSON.stringify(gb));
+    gb.own && gb.ho && gb.kills === 3 && gb.prot === 2 && gb.ours === 1 && gb.byc === 0 && /[1-9]\d* (more|protected) drowned in your lost nets/.test(gb.hud), JSON.stringify(gb));
+  // the HUD reads naturally whichever protected animals the player is scored for: none, netted, drowned in their lost nets, both
+  const hc = await p.evaluate(() => { const g = S.game, b = g.bycatch, y = g.ghostBycatch, out = [];
+    for (const [n, m] of [[0, 0], [4, 0], [0, 2], [4, 2]]) { g.bycatch = n; g.ghostBycatch = m; updateHud(); out.push(document.getElementById('hudSub').textContent.split('Warmth')[0]); }
+    g.bycatch = b; g.ghostBycatch = y; updateHud(); return out; });
+  check('run: the HUD line reads right with no, netted, lost-net and both kinds of protected deaths', /^Met \d+ · short \d+$/.test(hc[0]) && /· protected caught 4$/.test(hc[1])
+    && /· 2 protected drowned in your lost nets$/.test(hc[2]) && /· protected caught 4 · 2 more drowned in your lost nets$/.test(hc[3]), hc.join(' | '));
+  // the player's own lost nets carry a "Your lost net" tag; head office's do not (one frame, its text calls recorded)
+  const tg = await p.evaluate(() => { const own = S.ghosts.find(g => !g.company), ho = S.ghosts.find(g => g.company), seen = [], f = ctx.fillText, m = ptr.mouse;
+    ctx.fillText = function (t, x) { if (/lost net/i.test(t)) seen.push({ t, x }); return f.apply(this, arguments); };
+    ptr.mouse = false; // no hover label in the way, whatever the pointer did before
+    try { drawFrame(performance.now()); } finally { delete ctx.fillText; ptr.mouse = m; }
+    return { own: !!own && seen.some(q => q.t === 'Your lost net' && Math.abs(q.x - own.x) < 1), ho: !!ho && !seen.some(q => Math.abs(q.x - ho.x) < 1), seen: seen.map(q => q.t + '@' + Math.round(q.x)).join(', ') }; });
+  check('run: the player\'s lost net is tagged "Your lost net", head office\'s is not', tg.own && tg.ho, tg.seen);
   await p.evaluate(() => { for (let i = 0; i < 30 * 536; i++) step(1 / 30); }); // sim to just before the end, then let the page finish it
   await p.waitForFunction(() => !document.getElementById('end').hidden, null, { timeout: 15000 }).catch(() => {});
   check('run: end screen appears after 10:00', await p.isVisible('#end'));
@@ -806,6 +822,12 @@ async function generations(b) {
   check('generations: saved and loaded at the season\'s end, the heal ends on the same ocean (headless, the full heal, arrivals on the last step)', A.end === B.end && A.healed === B.healed, JSON.parse(A.healed).c.join(' '));
   check('generations: saved and loaded after the heal, season 2 plays the same (100 s with every tool)', A.start === B.start && A.s2 === B.s2 && JSON.stringify(A.haul) === JSON.stringify(B.haul));
   check('generations: the heal is a real change (the ocean after it differs from the season\'s end)', A.end !== A.healed);
+  // a net lost just before the heal (as on a season's last step) must fray away during it (GEN.HEAL > GHOST.life), or the next fleet would be
+  // scored for what the last one lost (beginSeason keeps the nets: they are part of the ocean)
+  const carry = simContext().run(`(() => { resetWorld('gn.s1'); startRun(); loseNet(800, 300); loseNet(1000, 300, true); const lost = S.ghosts.length;
+    startHeal('gn.h1'); for (let i = 0, n = healSteps(); i < n; i++) step(1 / 30); beginSeason('gn.s2');
+    return lost + ' lost at the end, ' + S.ghosts.length + ' left at the next season (heal ' + GEN.HEAL + ' s, a net lasts ' + GHOST.life + ' s)'; })()`);
+  check('generations: lost nets fray away during the heal, so none carries into the next season\'s score', /^2 lost at the end, 0 left/.test(carry), carry);
 
   let before = '';
   try {

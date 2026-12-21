@@ -870,18 +870,21 @@ function runScore() {
   const quotaTotal = g.mins.reduce((a, m) => a + m.demand, 0);
   return { score, parts, quota, bio, water, lost, recovered, met, minutes: g.mins.length, delivered, quotaTotal,
     fish: g.fish, company: g.company, companyProt: g.companyProt, companyTrips: g.companyTrips, ghostKills: g.ghostKills, ghostProt: g.ghostProt, ghostBycatch: g.ghostBycatch, ghostsHauled: g.ghostsHauled, mpa: !!S.mpa, dumped: g.dumped, runoff: g.runoff, hypPeak: g.hypPeak, ballast: g.ballast, bycatch: g.bycatch, bankrupt: g.bankrupt,
-    verdict: verdict({ quota, lost: lost.length, bio, water, bycatch: g.bycatch + g.ghostBycatch }) }; // the verdict weighs all scored bycatch
+    verdict: verdict({ quota, lost: lost.length, bio, water, bycatch: g.bycatch, ghostBycatch: g.ghostBycatch }) };
 }
 // The end-of-run line: what the season cost, checked first to last. Re-measured after M8 (node tune.js 0 40 anthro bot=all,
 // which prints how often each bot gets each line): fouled water and protected bycatch now get their own lines for a fed fleet
 // (they are checked before species loss, so they name the harm the player chose), and "the ocean held" needs clean water and little bycatch. A steward that lost one species to head
 // office's trawlers was told "Some fish" with no fish caught; it now gets the quiet-harbour line.
 const VERDICT = { fed: 0.9, quiet: 0.35, held: 0.85, clean: 0.9, foul: 0.7, bycatch: 10 };
-function verdict({ quota, lost, bio, water, bycatch }) {
-  const V = VERDICT, fed = quota >= V.fed;
-  if (fed && lost === 0 && bio >= V.held && water >= V.clean && bycatch < V.bycatch) return 'The fleet was fed and the ocean held. That is rarer than it sounds.';
+// bycatch = protected animals netted; ghostBycatch = protected animals drowned in the player's own lost nets. The verdict weighs
+// both (all scored bycatch), and its bycatch line says where they died.
+function verdict({ quota, lost, bio, water, bycatch, ghostBycatch = 0 }) {
+  const V = VERDICT, fed = quota >= V.fed, prot = bycatch + ghostBycatch;
+  if (fed && lost === 0 && bio >= V.held && water >= V.clean && prot < V.bycatch) return 'The fleet was fed and the ocean held. That is rarer than it sounds.';
   if (fed && water < V.foul) return 'The fleet was fed. The water is what it cost.';
-  if (fed && bycatch >= V.bycatch) return 'The fleet was fed. Turtles and sharks came up in the nets with the catch.';
+  if (fed && prot >= V.bycatch) return 'The fleet was fed. Turtles and sharks ' + (!ghostBycatch ? 'came up in the nets with the catch.'
+    : !bycatch ? 'drowned in the nets it lost.' : 'came up in the nets with the catch, and more drowned in the ones it lost.');
   if (fed && lost >= 2) return 'Every quota met. Some of what lived here will not be back.';
   if (fed) return 'The fleet was fed. The ocean paid for it.';
   if (quota < V.quiet && lost === 0) return water >= V.foul ? 'The water is still full of life. The harbour is quiet.' : 'The harbour is quiet, but the water is fouled.';
@@ -904,6 +907,9 @@ function verdict({ quota, lost, bio, water, bycatch }) {
 // 600 s healed nearly everything: steward 6.9-7.0 species and 93-95% biodiversity, greedy 6.4-6.7 and 91-92%. At 300 s the
 // steward still hands on 6.8-7.0 species and 93-94% (the first ocean: 7, 91%), while greedy's sharks (missing at 131 of 160
 // starts) and turtles (86) mostly stay gone and the next fleet inherits 82-85%. 300 it is: it also halves the heal's cost.
+// GEN.HEAL must stay above GHOST.life: every lost net then frays away during the heal (stepGhosts), so none carries into the next
+// season, where a net the last fleet lost would count as the new player's (entangle) and cost them points. beginSeason does not
+// clear them: lost nets are part of the ocean. tools/smoke.js checks it with the real heal.
 const GEN = { SEASONS: 5, HEAL: 300, V: 1 };
 const healSteps = () => Math.round(GEN.HEAL * 30); // the heal is stepped at the sim's fixed 1/30 s
 // agents as a key list + one row each (no key names repeated ~600 times); the keys are collected, so a new field is kept too

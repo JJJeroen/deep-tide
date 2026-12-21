@@ -407,6 +407,22 @@ function drawGhosts(t) {
     ctx.globalAlpha = 1 - p * p; drawGhost(h.gn, t, h.gn.x, y, 0.55); ctx.globalAlpha = 1;
   }
 }
+// the lost net under the mouse with Watch picked (its hover label, drawCursor), or null
+const hoveredGhost = () => ptr.inside && tool === 'watch' && ptr.mouse && !drag.on ? ghostAt(ptr.x, ptr.y, 10) : null;
+// a centred label's x, kept inside the world (nets drift to the side walls; the frame is clipped at the world's edges)
+function labelX(text, x) { const w = ctx.measureText(text).width / 2 + 4; return Math.max(w, Math.min(WW - w, x)); }
+// in the scored run only the player's own lost nets cost points (sim.js entangle), so they carry a small tag in the colour of
+// the player's trawler label; head office's nets stay bare. Drawn with the other labels, after the darkness (drawFrame); the
+// hover label takes its place on the net under the mouse.
+function drawGhostTags() {
+  if (!S.game.on || !S.ghosts.length) return;
+  const hov = hoveredGhost(), fs = Math.max(14, 12 / scale), text = 'Your lost net';
+  ctx.font = `600 ${fs}px ui-sans-serif, system-ui, sans-serif`; ctx.textAlign = 'center';
+  for (const gn of S.ghosts) if (!gn.company && gn !== hov) {
+    ctx.fillStyle = `rgba(240,214,140,${0.45 + 0.5 * Math.max(0, 1 - gn.age / GHOST.life)})`; ctx.fillText(text, labelX(text, gn.x), gn.y - GHOST.h - 10);
+  }
+  ctx.textAlign = 'left';
+}
 const HAULED = []; // { gn, t }: nets the player hauled up (ui.js haulGhost), drawn rising for 1.6 s
 function stepHauled(dt) { for (const h of HAULED) h.t += dt; while (HAULED.length && HAULED[0].t > 1.6) HAULED.shift(); }
 function drawGhost(gn, t, gx, gy, squeeze = 1) {
@@ -590,13 +606,14 @@ function drawDeepInspect(a) {
 function drawCursor() {
   if (!ptr.inside || (tool !== 'watch' && ptr.y > WH)) return; // the tools only reach the sunlit water
   ctx.lineWidth = 1.5;
-  if (tool === 'watch' && ptr.mouse && !drag.on) {
-    const gn = ghostAt(ptr.x, ptr.y, 10);
+  {
+    const gn = hoveredGhost();
     if (gn) {
       ctx.strokeStyle = 'rgba(234,247,255,.8)'; ctx.setLineDash([5, 5]); ctx.beginPath(); ctx.ellipse(gn.x, gn.y, GHOST.w + 10, GHOST.h + 10, 0, 0, 6.283); ctx.stroke(); ctx.setLineDash([]);
       const fs = Math.max(14, 12 / scale);
       ctx.font = `600 ${fs}px ui-sans-serif, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(234,247,255,.95)';
-      ctx.fillText('Lost net · click to haul it up', gn.x, gn.y - GHOST.h - 18); ctx.textAlign = 'left';
+      const label = (!S.game.on ? 'Lost net' : gn.company ? 'Head office\'s lost net' : 'Your lost net') + ' · click to haul it up';
+      ctx.fillText(label, labelX(label, gn.x), gn.y - GHOST.h - 18); ctx.textAlign = 'left';
     }
   }
   if (tool === 'net') { ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.beginPath(); ctx.arc(ptr.x, ptr.y, 50, 0, 6.283); ctx.stroke(); }
@@ -723,7 +740,7 @@ function drawFrame(now) {
   if (!photo) drawFollowRing(S.t);
   drawEffects(); drawLifts(S.t);
   drawSky(S.t); drawTrawlerDecks(S.t); drawMpaBuoys(S.t);
-  if (!photo) drawTags(); // after the sky: value tags can reach above the waterline
+  if (!photo) { drawTags(); drawGhostTags(); } // after the sky: value tags can reach above the waterline
   if (!shooting) drawEdges(); // the fade into the dark beside the world; the picture is cut at the world's edges instead
   if (!photo && !zoomed()) drawRuler();
   if (!photo) drawCursor();
