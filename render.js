@@ -727,12 +727,12 @@ function frame(now) {
 function drawFrame(now) {
   ctx.fillStyle = '#02070d'; ctx.fillRect(0, 0, innerWidth, innerHeight);
   ctx.save(); ctx.translate(ox, oy); ctx.scale(scale, scale);
-  ctx.beginPath(); ctx.rect(0, -SKY, WW, SKY + DEEP_BOTTOM + 600); ctx.clip();
+  ctx.beginPath(); if (LOOK2.on) ctx.rect(-ox / scale, -SKY, innerWidth / scale, SKY + DEEP_BOTTOM + 600); else ctx.rect(0, -SKY, WW, SKY + DEEP_BOTTOM + 600); ctx.clip();
   collectCatch();
   updateMood(S.t);
   // under water, back to front; then the darkness and what glows through it; then the sky and the fleet on top
   drawWater(); drawDeepWater(S.t); drawSunlight(S.t); drawSeabed(S.t); drawPollution(S.t); drawRunoff(); drawPlumes(S.t); drawMpa(S.t);
-  for (const a of S.agents) drawAgent(a, S.t);
+  if (LOOK2.on) drawAgents2(S.t); else for (const a of S.agents) drawAgent(a, S.t);
   drawGhosts(S.t);
   drawDeep(S.t);
   drawSnow(S.t); drawDeepSnow(S.t); drawSilt(); drawTrawlers(S.t);
