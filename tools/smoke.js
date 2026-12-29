@@ -624,9 +624,11 @@ async function phone(b) {
     return at(a); });
   await p.touchscreen.tap(q.x, q.y); await wait(p, 300);
   check('phone: tapping an animal follows it (the card names it)', await count(p, () => !!FOLLOW.a && !document.getElementById('follow').hidden && document.querySelector('#follow .fn').textContent.length > 2));
-  const gap = await p.evaluate(() => { for (let x = 40; x < innerWidth - 40; x += 20) for (let y = topReserve + 120; y < innerHeight - barH - 200; y += 20) { const w = toWorld({ clientX: x, clientY: y }); if (!pickAnimal(w.x, w.y, 70) && !ghostAt(w.x, w.y, 40)) return { x, y }; } return null; });
+  await p.waitForFunction(() => FOLLOW.p === 1, null, { timeout: 6000 }).catch(() => {}); // zoomed in; and nothing may swim into the empty spot before the tap
+  const gap = await p.evaluate(() => { paused = true; for (let x = 40; x < innerWidth - 40; x += 20) for (let y = topReserve + 120; y < innerHeight - barH - 200; y += 20) { const w = toWorld({ clientX: x, clientY: y }); if (!pickAnimal(w.x, w.y, 70) && !ghostAt(w.x, w.y, 40)) return { x, y }; } return null; });
   await p.touchscreen.tap(gap.x, gap.y); await p.waitForFunction(() => !FOLLOW.a && FOLLOW.p === 0, null, { timeout: 6000 }).catch(() => {});  // empty water: lets go
   check('phone: a tap on empty water lets go and the view is back', await count(p, () => !FOLLOW.a && FOLLOW.p === 0 && scale === baseScale));
+  await p.evaluate(() => { paused = false; });
   // the species panel is a strip of dots and counts; a tap opens it over the water without moving the column
   check('phone: species panel starts folded (names, no sparklines), the column starts under it', await count(p, () =>
     !document.getElementById('stats').classList.contains('open') && topReserve < 140 && !document.querySelector('#row0 .spark').offsetParent && !!document.querySelector('#row0 .nm').offsetParent), 'top ' + await count(p, () => topReserve));

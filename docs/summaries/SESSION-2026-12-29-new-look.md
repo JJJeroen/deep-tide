@@ -16,7 +16,7 @@
 - Texts of the smoke test, four new shots (`tools/shots.js`, `docs/review-brief.md`).
 
 ## How it was tested
-- `node tools/smoke.js`: all 236 checks, on the version before the last two drawing fixes (soft coral, net strands); the parts `desktop`, `pushed` and `water` again after them.
+- `node tools/smoke.js`: all 236 checks, on the version before the last two drawing fixes (soft coral, net strands); the parts `desktop`, `photoMode`, `phone`, `pushed` and `water` again after them.
 - A push from the live version to this one, over HTTP with a ten-minute cache: reload, visit, second load and offline, with and without the service worker in charge.
 - Four faults put back on purpose (no version, no guard for a window without a size, capped frame time, drawing that uses the sim's random numbers): each was noticed.
 - Not tested: Safari, iOS, Firefox, real phones and graphics cards.
