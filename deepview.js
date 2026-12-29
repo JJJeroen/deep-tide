@@ -12,19 +12,22 @@ const STARS_B = (() => { const r = seeded(43); return Array.from({ length: 14 },
 const VENT = { x: 1390 };
 function drawDeepWater(t) {
   if (!deepVisible()) return;
-  const g = ctx.createLinearGradient(0, DEEP_TOP, 0, DEEP_BOTTOM);
-  g.addColorStop(0, MOOD.cols.deep); g.addColorStop(0.18, '#020b14'); g.addColorStop(1, '#010306');
-  ctx.fillStyle = g; ctx.fillRect(0, DEEP_TOP, WW, DEEP_BOTTOM - DEEP_TOP + 600);
+  const xl = viewL(), xr = viewR();
+  if (!WATER.on) { // (the shader's water goes on down by itself)
+    const g = ctx.createLinearGradient(0, DEEP_TOP, 0, DEEP_BOTTOM);
+    g.addColorStop(0, MOOD.cols.deep); g.addColorStop(0.18, '#020b14'); g.addColorStop(1, '#010306');
+    ctx.fillStyle = g; ctx.fillRect(0, DEEP_TOP, WW, DEEP_BOTTOM - DEEP_TOP + 600);
+  }
   // the slope the reef shelf stands on, falling away behind the open water
-  ctx.fillStyle = '#04111a'; ctx.beginPath(); ctx.moveTo(0, DEEP_TOP - 130);
+  ctx.fillStyle = '#04111a'; ctx.beginPath(); ctx.moveTo(xl, DEEP_TOP - 130);
   for (const [x, y] of SLOPE) ctx.lineTo(x, y);
-  ctx.lineTo(0, FLOOR_Y + 40); ctx.closePath(); ctx.fill();
+  ctx.lineTo(xl, FLOOR_Y + 40); ctx.closePath(); ctx.fill();
   // the abyssal plain: soft sediment, manganese nodules, sea cucumbers, brittle stars
   const fg = ctx.createLinearGradient(0, FLOOR_Y - 20, 0, DEEP_BOTTOM);
   fg.addColorStop(0, '#2a2620'); fg.addColorStop(1, '#0b0a08');
-  ctx.fillStyle = fg; ctx.beginPath(); ctx.moveTo(0, DEEP_BOTTOM + 600);
-  for (let x = 0; x <= WW; x += 20) ctx.lineTo(x, floorY(x));
-  ctx.lineTo(WW, DEEP_BOTTOM + 600); ctx.fill();
+  ctx.fillStyle = fg; ctx.beginPath(); ctx.moveTo(xl, DEEP_BOTTOM + 600);
+  for (let x = xl; x < xr + 20; x += 20) ctx.lineTo(x, floorY(x));
+  ctx.lineTo(xr + 20, DEEP_BOTTOM + 600); ctx.fill();
   ctx.fillStyle = '#16130f'; for (const n of NODULES) { ctx.beginPath(); ctx.ellipse(n.x, floorY(n.x) + 3, n.r * 1.4, n.r, 0, Math.PI, 6.283); ctx.fill(); }
   for (const c of CUKES) { // sea cucumbers: translucent pink, inching along
     const x = c.x + Math.sin(t * 0.05 + c.ph) * 20, y = floorY(x) - 2;
@@ -187,7 +190,7 @@ const ddg = deepDark.getContext('2d'), DDS = DDW / WW;
 function drawDeepDark(t) {
   if (!deepVisible()) return;
   ddg.globalCompositeOperation = 'source-over'; ddg.globalAlpha = 1; ddg.clearRect(0, 0, DDW, DDH);
-  const g = ddg.createLinearGradient(0, 0, 0, DDH), top = 0.42 + (0.64 - 0.42) * MOOD.n;
+  const g = ddg.createLinearGradient(0, 0, 0, DDH), { day, night } = WATER.on ? DARKNESS.water : DARKNESS.plain, top = day[4] + (night[4] - day[4]) * MOOD.n; // on from the darkness above it
   g.addColorStop(0, `rgba(1,6,12,${top.toFixed(3)})`); g.addColorStop(0.2, 'rgba(1,5,10,.86)'); g.addColorStop(0.45, 'rgba(0,3,6,.92)'); g.addColorStop(1, 'rgba(0,2,4,.93)');
   ddg.fillStyle = g; ddg.fillRect(0, 0, DDW, DDH);
   ddg.globalCompositeOperation = 'destination-out';
@@ -197,8 +200,8 @@ function drawDeepDark(t) {
   for (const a of D.agents) if (a.k === 'angler') { const p = lurePos(a, t); hole(p.x, p.y, 55, 0.6); }
   ddg.globalAlpha = 1; ddg.globalCompositeOperation = 'source-over';
   ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(deepDark, 0, DEEP_TOP, WW, DDH / DDS);
-  ctx.fillStyle = 'rgba(0,2,4,.93)'; ctx.fillRect(0, DEEP_TOP + DDH / DDS, WW, 600); // below the floor line
+  drawSpread(deepDark, WW, DDH / DDS, DEEP_TOP);
+  const xl = viewL(); ctx.fillStyle = 'rgba(0,2,4,.93)'; ctx.fillRect(xl, DEEP_TOP + DDH / DDS, viewR() - xl, 600); // below the floor line
 }
 function drawDeepGlows(t) {
   if (!deepVisible()) return;

@@ -132,7 +132,7 @@ function drawPollution(t) {
   if (!any) return;
   pollCtx.putImageData(pollImg, 0, 0);
   ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(pollCanvas, 0, 0, GCOLS * GC, GROWS * GC);
+  drawSpread(pollCanvas, GCOLS * GC, GROWS * GC);
   for (const f of FLECKS) {
     const x = ((f.x + t * f.vx) % WW + WW) % WW, y = f.y + Math.sin(t * 0.4 + f.ph) * 6, v = pollAt(x, y);
     if (v < 0.06) continue;
@@ -175,8 +175,8 @@ function drawDeadZone() {
   }
   runCtx.putImageData(runImg, 0, 0);
   ctx.save(); ctx.imageSmoothingEnabled = true;
-  ctx.globalCompositeOperation = 'saturation'; ctx.globalAlpha = 0.92; ctx.drawImage(runCanvas, 0, 0, GCOLS * GC, GROWS * GC); // grey, not olive
-  ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = DZ_DARK; ctx.drawImage(runCanvas, 0, 0, GCOLS * GC, GROWS * GC);  // and dark
+  ctx.globalCompositeOperation = 'saturation'; ctx.globalAlpha = 0.92; drawSpread(runCanvas, GCOLS * GC, GROWS * GC); // grey, not olive
+  ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = DZ_DARK; drawSpread(runCanvas, GCOLS * GC, GROWS * GC);  // and dark
   ctx.restore();
   drawDeadTop();
   // rot sinking through it: pale flecks, only where the water is dead
@@ -215,8 +215,10 @@ function drawDeadTop() {
         if (r < GROWS) { const y = cross(c, r); if (y < bedAt(x) - 12) floor = y; }
       }
     }
-    if (top !== null) tops.push([(c + 0.5) * GC, top]); else flush(tops, 1);
-    if (floor !== null) floors.push([(c + 0.5) * GC, floor]); else flush(floors, 0.55);
+    // (beside the world, where the water fills the window, the edge goes on with it)
+    const put = (pts, y) => { if (!c && WATER.on && ox > 4) pts.push([-ox / scale, y]); pts.push([(c + 0.5) * GC, y]); if (c === GCOLS - 1 && WATER.on && ox > 4) pts.push([viewR(), y]); };
+    if (top !== null) put(tops, top); else flush(tops, 1);
+    if (floor !== null) put(floors, floor); else flush(floors, 0.55);
   }
   return drawn; // columns with an edge (the smoke test reads it)
 }
@@ -239,31 +241,39 @@ function strokeDeadTop(pts, k) {
 function paintGrid() {
   runCtx.putImageData(runImg, 0, 0);
   ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(runCanvas, 0, 0, GCOLS * GC, GROWS * GC);
+  drawSpread(runCanvas, GCOLS * GC, GROWS * GC);
 }
 
 // Fish hold a near-horizontal pitch: rotating straight into a vertical dive made them look like arrows.
 const MAX_PITCH = 0.45;
-// Animals are drawn larger than their sim size so a player can tell a hunter from a grazer at a glance.
-// Draw scale only: reach, vision and every other sim distance are unchanged.
-const RS = 1.3;
+// Every animal keeps its own distance from the glass (0 near .. 1 far): near ones bigger and clearer, far ones smaller and bluer.
+const farness = a => hash(a.phase);
+const bodyK = a => { const id = SPECIES[a.t].id, K = (DRAW_K[id] || 1.6) * (1.14 - 0.34 * farness(a)); return id === 'jelly' ? K * (0.62 + 0.85 * hash(a.phase + 5)) : K; };
+// half the length and height of its body as drawn, for pointing at it and for the rings around it
+function bodyR(a) { const spr = SPRITES[a.t], k = bodyK(a) * 0.42; return { x: spr.w * k, y: spr.h * k }; }
 
-function drawAgent(a, t) {
-  const sp = SPECIES[a.t];
-  if (sp.plant) { ctx.fillStyle = a.bloom ? 'rgba(196,222,92,0.7)' : 'rgba(143,227,160,0.65)'; ctx.fillRect(a.x - 1, a.y - 1, 2.2, 2.2); return; } // bloom algae: yellower
-  const spr = SPRITES[a.t];
-  if (!spr) return;
-  // depth: slightly smaller toward the seabed and tinted by the water around them, so the column has volume
-  const dep = Math.min(1, Math.max(0, (a.y - 70) / (WH - 140)));
-  if (sp.shape === 'jelly') { // upright, never rotated; its glow is drawn over the darkness (scene.js drawGlows)
-    const cyc = t * spr.beat + a.phase / TAU;
-    const frame = spr.frames[Math.floor((((cyc % 1) + 1) % 1) * spr.frames.length)];
-    ctx.globalAlpha = 1 - 0.24 * dep;
-    ctx.drawImage(frame, a.x + spr.x0 * RS, a.y + spr.y0 * RS, spr.w * RS, spr.h * RS);
-    ctx.globalAlpha = 1;
+function drawAgents(t) {
+  // plankton: a haze of soft specks at different distances
+  for (const a of S.agents) {
+    if (!SPECIES[a.t].plant) continue;
+    const z = hash(a.phase + 1);
+    ctx.globalAlpha = (0.85 - 0.62 * z) * (1 - 0.35 * MOOD.n); speck(ctx, a.bloom ? DOTS.bloom : DOTS.plank, a.x, a.y, 1.7 + z * z * 5.2); // bloom algae: yellower
+  }
+  ctx.globalAlpha = 1;
+  const list = S.agents.filter(a => SPRITES[a.t]).map(a => [farness(a), a]).sort((p, q) => q[0] - p[0]); // far ones first
+  onLayer(g => { for (const [z, a] of list) drawAnimal(g, a, z, t); }, 0.75);
+}
+function drawAnimal(g, a, z, t) {
+  const sp = SPECIES[a.t], spr = SPRITES[a.t], k = bodyK(a);
+  const dep = Math.min(1, Math.max(0, (a.y - 70) / (WH - 140))); // and tinted by the water around them, so the column has volume
+  if (sp.shape === 'jelly') { // upright, swaying a little; its glow is drawn over the darkness (scene.js drawGlows)
+    const cyc = t * spr.beat + a.phase / TAU, frame = spr.frames[Math.floor((((cyc % 1) + 1) % 1) * spr.frames.length)];
+    g.save(); g.translate(a.x, a.y); g.rotate(Math.sin(t * 0.35 + a.phase) * 0.16 + (a.vx || 0) * 0.008);
+    g.globalAlpha = (0.92 - 0.30 * z) * (1 - 0.12 * dep);
+    g.drawImage(frame, spr.x0 * k, spr.y0 * k, spr.w * k, spr.h * k); g.restore();
     return;
   }
-  const set = spr.tints[Math.min(spr.tints.length - 1, Math.floor(dep * spr.tints.length))];
+  const set = spr.tints[Math.floor(Math.min(0.999, dep * 0.55 + z * 0.55) * spr.tints.length)];
   // Facing changes only once the animal really swims the other way, so one moving straight up or down doesn't flicker
   // left/right; and the turn is shown: the body narrows to its head-on profile and widens again the other way round.
   if (a.face === undefined || t < a.ft) { a.face = a.vx < 0 ? -1 : 1; a.fx = a.face; a.ft = t; }
@@ -272,16 +282,10 @@ function drawAgent(a, t) {
   const sx = a.fx < 0 ? Math.min(-0.12, a.fx) : Math.max(0.12, a.fx);
   // pitch is clamped near horizontal; mirroring before the rotation keeps left-swimmers belly-down and nose-first
   const pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, Math.atan2(a.vy, Math.abs(a.vx) || 1e-6)));
-  const spd = Math.min(1.6, Math.hypot(a.vx, a.vy) / sp.speed);
-  const cyc = t * spr.beat * (0.7 + 0.55 * spd) + a.phase / TAU;
-  const frame = set[Math.floor((((cyc % 1) + 1) % 1) * set.length)];
-  const k = (1 - 0.08 * dep) * RS;
-  ctx.save();
-  ctx.translate(a.x, a.y);
-  ctx.scale(sx, 1);
-  ctx.rotate(pitch);
-  ctx.drawImage(frame, spr.x0 * k, spr.y0 * k, spr.w * k, spr.h * k);
-  ctx.restore();
+  const spd = Math.min(1.6, Math.hypot(a.vx, a.vy) / sp.speed), cyc = t * spr.beat * (0.7 + 0.55 * spd) + a.phase / TAU;
+  g.save(); g.translate(a.x, a.y); g.scale(sx, 1); g.rotate(pitch);
+  g.drawImage(set[Math.floor((((cyc % 1) + 1) % 1) * set.length)], spr.x0 * k, spr.y0 * k, spr.w * k, spr.h * k);
+  g.restore();
 }
 
 function drawEffects() {
@@ -335,12 +339,12 @@ function drawLifts(t) {
     ctx.beginPath(); ctx.moveTo(x, y - 4); ctx.lineTo(x, 0); ctx.stroke();
     const spr = SPRITES[l.sp];
     if (spr && p < 1) {
-      const fr = spr.tints[Math.min(1, spr.tints.length - 1)][0], k = RS * 0.9;
+      const fr = spr.tints[Math.min(1, spr.tints.length - 1)][0], k = (DRAW_K[SPECIES[l.sp].id] || 1.6) * 0.9;
       ctx.save(); ctx.translate(x, y); ctx.rotate(SPECIES[l.sp].shape === 'jelly' ? 0 : -1.2 + Math.sin(t * 8 + l.ph) * 0.25);
       ctx.drawImage(fr, spr.x0 * k, spr.y0 * k, spr.w * k, spr.h * k);
       ctx.restore();
       // the mesh around it
-      ctx.strokeStyle = 'rgba(230,240,245,.35)'; ctx.beginPath(); ctx.arc(x, y, SPECIES[l.sp].size * RS * 1.2, 0, 6.283); ctx.stroke();
+      ctx.strokeStyle = 'rgba(230,240,245,.35)'; ctx.beginPath(); ctx.arc(x, y, spr.w * k * 0.42, 0, 6.283); ctx.stroke();
     }
     if (p >= 1) { const k = (l.t - 1.2) / 0.2; ctx.strokeStyle = `rgba(230,245,250,${0.6 * (1 - k)})`; ctx.beginPath(); ctx.ellipse(x, 3, 6 + k * 16, 2 + k * 3, 0, 0, 6.283); ctx.stroke(); }
   }
@@ -385,18 +389,7 @@ function drawSilt() {
   }
 }
 
-// ghost nets (sim.js S.ghosts): a torn, pale piece of mesh with a few floats, swaying as it drifts, with what it caught
-// hanging in it. Each net gets its own ragged outline and holes (render-only, kept per net object).
-const GHOST_SHAPE = new WeakMap();
-function ghostShape(gn) {
-  let sh = GHOST_SHAPE.get(gn);
-  if (!sh) {
-    const r = seeded((gn.x * 7919 + gn.y * 104729) | 0);
-    sh = { rim: Array.from({ length: 14 }, (_, i) => ({ a: i / 14 * 6.283, k: 0.62 + r() * 0.45 })), holes: Array.from({ length: 60 }, () => r() < 0.28), floats: Array.from({ length: 4 }, () => -0.8 + r() * 1.6) };
-    GHOST_SHAPE.set(gn, sh);
-  }
-  return sh;
-}
+// ghost nets (nets.js draws the mesh), with what they caught hanging in them
 function drawGhosts(t) {
   for (const gn of S.ghosts) drawGhost(gn, t, gn.x, gn.y);
   // hauled-up nets rise on a line to the surface and are gone
@@ -419,6 +412,7 @@ function drawGhostTags() {
   const hov = hoveredGhost(), fs = Math.max(14, 12 / scale), text = 'Your lost net';
   ctx.font = `600 ${fs}px ui-sans-serif, system-ui, sans-serif`; ctx.textAlign = 'center';
   for (const gn of S.ghosts) if (!gn.company && gn !== hov) {
+    if (hov && Math.abs(gn.y - hov.y) < fs * 2.5 && Math.abs(gn.x - hov.x) < 20 * fs) continue; // it would run into the hover label
     ctx.fillStyle = `rgba(240,214,140,${0.45 + 0.5 * Math.max(0, 1 - gn.age / GHOST.life)})`; ctx.fillText(text, labelX(text, gn.x), gn.y - GHOST.h - 10);
   }
   ctx.textAlign = 'left';
@@ -428,24 +422,11 @@ function stepHauled(dt) { for (const h of HAULED) h.t += dt; while (HAULED.lengt
 function drawGhost(gn, t, gx, gy, squeeze = 1) {
   {
     const sh = ghostShape(gn), fray = Math.max(0, 1 - gn.age / GHOST.life), a = 0.25 + 0.5 * fray, W = GHOST.w * (0.6 + 0.4 * squeeze), H = GHOST.h * squeeze;
-    ctx.save(); ctx.translate(gx, gy);
-    const pt = (p, i) => ({ x: Math.cos(p.a) * W * p.k + Math.sin(t * 0.7 + i) * 2.5, y: Math.sin(p.a) * H * p.k + Math.cos(t * 0.6 + i * 1.3) * 2 });
-    const rim = sh.rim.map(pt);
-    ctx.beginPath(); rim.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.closePath();
-    ctx.fillStyle = `rgba(200,210,205,${0.06 * a})`; ctx.fill();
-    ctx.save(); ctx.clip();
-    ctx.strokeStyle = `rgba(215,222,215,${0.55 * a})`; ctx.lineWidth = 0.8;
-    let h = 0;
-    for (let x = -W; x <= W; x += 9) { if (sh.holes[h++ % 60]) continue; ctx.beginPath(); ctx.moveTo(x, -H); ctx.quadraticCurveTo(x + Math.sin(t + x) * 3, 0, x - 4, H); ctx.stroke(); }
-    for (let y = -H; y <= H; y += 8) { if (sh.holes[h++ % 60]) continue; ctx.beginPath(); ctx.moveTo(-W, y); ctx.quadraticCurveTo(0, y + Math.sin(t * 0.8 + y) * 3, W, y + 3); ctx.stroke(); }
-    ctx.restore();
-    ctx.strokeStyle = `rgba(225,230,222,${0.7 * a})`; ctx.lineWidth = 1.3; // the torn rope edge, with loose ends
-    ctx.beginPath(); rim.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.stroke();
-    for (let i = 0; i < 3; i++) { const p = rim[i * 4 + 2]; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.quadraticCurveTo(p.x * 1.3, p.y * 1.3 + 8, p.x * 1.45 + Math.sin(t + i) * 4, p.y * 1.4 + 16); ctx.stroke(); }
-    for (const f of sh.floats) { ctx.fillStyle = `rgba(232,128,62,${0.85 * a})`; ctx.beginPath(); ctx.arc(f * W * 0.7, -H * 0.72 + Math.sin(t + f * 5) * 1.5, 3.2, 0, 6.283); ctx.fill(); }
+    ctx.save(); ctx.translate(gx, gy); ctx.rotate(sh.lean + Math.sin(t * 0.35 + gx) * 0.05);
+    drawGhostMesh(sh, W, H, t, a);
     for (const c of gn.held) { // the catch nobody will haul up
       const spr = SPRITES[c.t]; if (!spr) continue;
-      const fr = spr.tints[Math.min(2, spr.tints.length - 1)][0], k = RS * 0.85;
+      const fr = spr.tints[Math.min(2, spr.tints.length - 1)][0], k = Math.min((DRAW_K[SPECIES[c.t].id] || 1.6) * 0.8, W * 1.7 / spr.w); // never longer than the net
       ctx.save(); ctx.translate(Math.max(-W * 0.7, Math.min(W * 0.7, c.dx)), Math.max(-H * 0.6, Math.min(H * 0.6, c.dy))); ctx.rotate(c.ang + 0.6); ctx.globalAlpha = 0.45 + 0.4 * fray;
       ctx.drawImage(fr, spr.x0 * k, spr.y0 * k, spr.w * k, spr.h * k); ctx.restore();
     }
@@ -499,33 +480,10 @@ function netShape(tr) {
 }
 function drawTrawlers(t) {
   for (const tr of S.trawlers.concat(SAILING)) {
-    const ns = netShape(tr), mouth = tr.x, bx = tr.x + 230, len = 250, cy = ns.cy, top = cy - ns.band, bot = cy + ns.band;
-    // warps
-    ctx.strokeStyle = 'rgba(16,24,30,.85)'; ctx.lineWidth = 1.6;
-    for (const y of [top, bot]) { ctx.beginPath(); ctx.moveTo(bx + WARP_FROM.x, WARP_FROM.y); ctx.quadraticCurveTo(bx + WARP_FROM.x, y * 0.55, mouth + 5, y); ctx.stroke(); } // from the gantry block
-    // net: hoops narrowing toward the codend, and the long lines between them
-    const ex = mouth - len, fill = Math.min(1, (tr.catch || 0) / 40), cr = 10 + fill * 28;
-    ctx.strokeStyle = 'rgba(225,232,236,.42)'; ctx.lineWidth = 1;
-    for (let j = 0; j <= 6; j++) { const f = j / 6, x = mouth - f * len, r = ns.band * (1 - f * 0.86); ctx.beginPath(); ctx.ellipse(x, cy, 3 + 9 * (1 - f), r, 0, 0, 6.283); ctx.stroke(); }
-    for (let j = -4; j <= 4; j++) {
-      ctx.beginPath(); ctx.moveTo(mouth, cy + j * ns.band / 4);
-      ctx.quadraticCurveTo(mouth - len * 0.5, cy + j * ns.band / 4 * 0.5 + Math.sin(t * 3 + j) * 2, ex, cy + j * 2.5); ctx.stroke();
-    }
-    // excluder: a slanted grid of bars across the net, with the escape opening above it
-    if (tr.excl) {
-      const gx = mouth - len * 0.45, r = ns.band * (1 - 0.45 * 0.86);
-      ctx.strokeStyle = 'rgba(232,200,96,.8)'; ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.moveTo(gx + r * 0.35, cy - r); ctx.lineTo(gx - r * 0.35, cy + r); ctx.stroke();
-      ctx.lineWidth = 1;
-      for (let k = -3; k <= 3; k++) { const f = k / 4; ctx.beginPath(); ctx.moveTo(gx - f * r * 0.35 - 8, cy + f * r); ctx.lineTo(gx - f * r * 0.35 + 8, cy + f * r); ctx.stroke(); }
-      ctx.strokeStyle = 'rgba(232,200,96,.45)'; ctx.beginPath(); ctx.ellipse(gx + r * 0.3, cy - r * 0.95, 12, 4, 0, 0, 6.283); ctx.stroke();
-    }
-    // otter boards
-    ctx.fillStyle = '#1b1915'; for (const y of [top, bot]) ctx.fillRect(mouth - 4, y - 10, 10, 20);
-    // codend with the catch glinting inside
-    ctx.fillStyle = 'rgba(22,48,58,.94)'; ctx.beginPath(); ctx.ellipse(ex - cr * 0.6, cy, cr, cr * 0.72, 0, 0, 6.283); ctx.fill();
-    ctx.fillStyle = 'rgba(190,235,240,.8)';
-    for (let k = 0; k < Math.min(30, tr.catch || 0); k++) { const a = k * 2.39, rr = ((k * 7) % 10) / 10 * cr * 0.8; ctx.fillRect(ex - cr * 0.6 + Math.cos(a) * rr, cy + Math.sin(a) * rr * 0.7, 3, 1.2); }
+    const ns = netShape(tr), bx = tr.x + 230;
+    ctx.strokeStyle = 'rgba(16,24,30,.85)'; ctx.lineWidth = 1.6; // the warps, down to the boards
+    for (const up of [true, false]) { const b = boardAt(tr, ns, up); ctx.beginPath(); ctx.moveTo(bx + WARP_FROM.x, WARP_FROM.y); ctx.quadraticCurveTo(bx + WARP_FROM.x, b.y * 0.55, b.x, b.y); ctx.stroke(); }
+    const tag = drawTrawlNet(tr, ns, t); // nets.js
     // hull below the waterline (boats.js), with prop wash behind it
     ctx.save(); ctx.translate(bx, 0); drawTrawlerBelow(ctx, t, MOOD.n); ctx.restore();
     ctx.fillStyle = 'rgba(220,240,248,.35)';
@@ -536,9 +494,9 @@ function drawTrawlers(t) {
       const fs = Math.max(15, 12 / scale);
       ctx.font = `600 ${fs}px ui-sans-serif, system-ui, sans-serif`; ctx.textAlign = 'center';
       ctx.fillStyle = tr.company ? 'rgba(200,210,218,.95)' : 'rgba(240,214,140,.95)';
-      ctx.fillText(tr.company ? 'Head office' : '+' + Math.round((tr.value || 0) * 2) / 2, ex - cr * 0.6, cy - cr - 8);
-      if (tr.prot) { ctx.fillStyle = 'rgba(255,107,138,.95)'; ctx.fillText(tr.prot + ' protected', ex - cr * 0.6, cy - cr - 8 - fs * 1.15); }
-      if (tr.escProt) { ctx.fillStyle = 'rgba(232,200,96,.95)'; ctx.fillText(tr.escProt + ' let out', ex - cr * 0.6, cy - cr - 8 - fs * 1.15 * (tr.prot ? 2 : 1)); }
+      ctx.fillText(tr.company ? 'Head office' : '+' + Math.round((tr.value || 0) * 2) / 2, tag.x, tag.y);
+      if (tr.prot) { ctx.fillStyle = 'rgba(255,107,138,.95)'; ctx.fillText(tr.prot + ' protected', tag.x, tag.y - fs * 1.15); }
+      if (tr.escProt) { ctx.fillStyle = 'rgba(232,200,96,.95)'; ctx.fillText(tr.escProt + ' let out', tag.x, tag.y - fs * 1.15 * (tr.prot ? 2 : 1)); }
       ctx.textAlign = 'left';
     }
   }
@@ -547,12 +505,15 @@ function drawTrawlers(t) {
 // ---------- point at an animal (Watch tool): what is it, how is it doing
 const SINGULAR = { grazer: 'Grazer', hunter: 'Hunter', jelly: 'Jellyfish', invader: 'Invader', turtle: 'Sea turtle', shark: 'Shark', manta: 'Manta ray' };
 let inspect = null; // { a, until } : a held label (tap on touch screens); a mouse hover refreshes it every frame
+// the animal at a point, or the nearest one within r of it (measured from its body as drawn, or a small one from its middle)
 function pickAnimal(x, y, r) {
-  let best = null, bd = r * r;
+  let best = null, bd = 1;
   for (const a of S.agents) {
-    if (a.dead || a.t === PLANKTON) continue;
-    const d = (a.x - x) ** 2 + (a.y - y) ** 2;
-    if (d < bd) { bd = d; best = a; }
+    if (a.dead || !SPRITES[a.t]) continue;
+    const dx = a.x - x, dy = a.y - y, R = bodyR(a), e = Math.hypot(dx / R.x, dy / R.y), d = Math.hypot(dx, dy);
+    // on a body: 0..0.4, the most central one first; beside it: 0.4..1 over the distance that is left of r
+    const k = e < 1 ? 0.4 * e : 0.4 + 0.6 * Math.min(d / r, d * (1 - 1 / e) / (r * 0.5));
+    if (k < bd) { bd = k; best = a; }
   }
   return best;
 }
@@ -569,7 +530,7 @@ function drawInspect(now) {
   if (a.dead || now > inspect.until || tool !== 'watch' || (whale && D.whale !== a)) { inspect = null; return; }
   if (deepOne) { drawDeepInspect(a); return; }
   if (typeof coachSaw === 'function') coachSaw(a.t);
-  const sp = SPECIES[a.t], sx = ox + a.x * scale, sy = oy + a.y * scale, r = Math.max(9, sp.size * RS * 1.7 * scale);
+  const sp = SPECIES[a.t], sx = ox + a.x * scale, sy = oy + a.y * scale, r = Math.max(9, bodyR(a).x * 1.12 * scale + 2);
   const mood = moodOf(a);
   const line1 = SINGULAR[sp.id] || sp.name, line2 = mood + ' · ' + fmtClock(a.age) + ' old';
   const line3 = S.game.on ? (RUN_PROTECTED[a.t] ? 'protected: catching it costs points' : sp.invasive ? 'invasive · worth ' + RUN_VAL[a.t] : 'worth ' + (RUN_VAL[a.t] === 0.5 ? '½' : RUN_VAL[a.t])) : '';
@@ -643,7 +604,8 @@ const zoomed = () => FOLLOW.p > 0.02;
 function startFollow(a) {
   const F = FOLLOW;
   if (F.p < 0.05 || !F.a) { F.fx = a.x; F.fy = a.y; }
-  F.a = a; F.deadFor = 0; F.lift = null; F.Z = Math.max(2, Math.min(3, 1.5 / baseScale));
+  F.a = a; F.deadFor = 0; F.lift = null; // (a big one less: its body never takes more than about half the screen)
+  F.Z = Math.max(1.3, Math.min(Math.max(2, Math.min(3, 1.5 / baseScale)), 0.27 * Math.min(innerWidth, innerHeight) / (bodyR(a).x * baseScale)));
   inspect = null; ptr.pick = null;
   if (typeof coachSaw === 'function') coachSaw(a.t);
   if (typeof updateFollowCard === 'function') updateFollowCard();
@@ -682,7 +644,7 @@ function stepFollow(real) {
 // a soft ring around the animal followed
 function drawFollowRing(t) {
   const a = FOLLOW.a; if (!a || a.dead || !zoomed()) return;
-  const r = SPECIES[a.t].size * RS * 1.5 + 3 + Math.sin(t * 4) * 1.2;
+  const r = bodyR(a).x * 1.1 + 4 + Math.sin(t * 4) * 1.2;
   ctx.strokeStyle = 'rgba(234,247,255,.55)'; ctx.lineWidth = 1.5 / scale; ctx.setLineDash([6 / scale, 7 / scale]);
   ctx.beginPath(); ctx.arc(a.x, a.y, r, 0, 6.283); ctx.stroke(); ctx.setLineDash([]);
 }
@@ -692,7 +654,7 @@ function frame(now) {
   const dt = 1 / 30;
   // advance by real elapsed time, not once per screen refresh, so the pace is the same on 60 Hz and 144 Hz displays
   const real = lastNow ? Math.min(0.1, (now - lastNow) / 1000) : 0;
-  lastNow = now;
+  lastNow = now; keepPace(real);
   const ease = Math.min(1, real * 8);
   cam.y += (cam.target - cam.y) * ease; cam.y = clampCam(cam.y);
   cam.x += (cam.tx - cam.x) * ease; cam.x = clampCamX(cam.x); placeCam(); stepFollow(real);
@@ -725,14 +687,16 @@ function frame(now) {
 }
 // one frame of the scene into ctx, in screen coordinates (renderPhoto draws the same frame into a bigger canvas)
 function drawFrame(now) {
+  beginWater(); // water.js: does the shader paint this frame, or the plain sea
   ctx.fillStyle = '#02070d'; ctx.fillRect(0, 0, innerWidth, innerHeight);
   ctx.save(); ctx.translate(ox, oy); ctx.scale(scale, scale);
-  ctx.beginPath(); if (LOOK2.on) ctx.rect(-ox / scale, -SKY, innerWidth / scale, SKY + DEEP_BOTTOM + 600); else ctx.rect(0, -SKY, WW, SKY + DEEP_BOTTOM + 600); ctx.clip();
+  const xl = WATER.on ? -ox / scale : 0, xr = WATER.on ? (target().w - ox) / scale : WW; // the shader's water fills the window
+  ctx.beginPath(); ctx.rect(xl, -SKY, xr - xl, SKY + DEEP_BOTTOM + 600); ctx.clip();
   collectCatch();
   updateMood(S.t);
   // under water, back to front; then the darkness and what glows through it; then the sky and the fleet on top
   drawWater(); drawDeepWater(S.t); drawSunlight(S.t); drawSeabed(S.t); drawPollution(S.t); drawRunoff(); drawPlumes(S.t); drawMpa(S.t);
-  if (LOOK2.on) drawAgents2(S.t); else for (const a of S.agents) drawAgent(a, S.t);
+  drawAgents(S.t);
   drawGhosts(S.t);
   drawDeep(S.t);
   drawSnow(S.t); drawDeepSnow(S.t); drawSilt(); drawTrawlers(S.t);
@@ -749,7 +713,7 @@ function drawFrame(now) {
 }
 
 // M9 photo: the world as the screen shows it now (no panels, labels or cursor: photo mode), drawn again at 2 px per world
-// unit into a canvas of its own. 2 is about the sprites' own resolution (sprites.js ss 3 / RS 1.3) and the reef's (2), so
+// unit into a canvas of its own. 2 is about the sprites' own resolution (sprites.js buildSprites) and the reef's (2), so
 // a bigger picture would only blur; capped at PHOTO_MAX_PX for phones. Only what is world is kept: no dark bands beside it.
 const PHOTO_SCALE = 2, PHOTO_MAX_PX = 12e6;
 let shooting = false; // true while renderPhoto draws
@@ -765,7 +729,7 @@ function renderPhoto() {
   const r = photoRect(), c = document.createElement('canvas'); c.width = r.w; c.height = r.h;
   const g = c.getContext('2d'); if (!g) return null;
   g.setTransform(r.m, 0, 0, r.m, -r.x0 * r.m, -r.y0 * r.m);
-  const was = photo; photo = photo || {}; ctx = g; shooting = true;
+  const was = photo; photo = photo || {}; ctx = g; shooting = true; shotScale = r.m;
   try { drawFrame(performance.now()); } finally { ctx = viewCtx; photo = was; shooting = false; }
   return c;
 }

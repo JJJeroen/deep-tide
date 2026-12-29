@@ -884,7 +884,7 @@ function verdict({ quota, lost, bio, water, bycatch, ghostBycatch = 0 }) {
   if (fed && lost === 0 && bio >= V.held && water >= V.clean && prot < V.bycatch) return 'The fleet was fed and the ocean held. That is rarer than it sounds.';
   if (fed && water < V.foul) return 'The fleet was fed. The water is what it cost.';
   if (fed && prot >= V.bycatch) return 'The fleet was fed. Turtles and sharks ' + (!ghostBycatch ? 'came up in the nets with the catch.'
-    : !bycatch ? 'drowned in the nets it lost.' : 'came up in the nets with the catch, and more drowned in the ones it lost.');
+    : !bycatch ? 'drowned in the nets it lost.' : 'came up with the catch or drowned in the nets it lost.');
   if (fed && lost >= 2) return 'Every quota met. Some of what lived here will not be back.';
   if (fed) return 'The fleet was fed. The ocean paid for it.';
   if (quota < V.quiet && lost === 0) return water >= V.foul ? 'The water is still full of life. The harbour is quiet.' : 'The harbour is quiet, but the water is fouled.';

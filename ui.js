@@ -94,7 +94,7 @@ function updateHud() {
   bar.classList.toggle('met', haul >= demand);
   const met = g.mins.filter(x => x.ok).length, missed = g.mins.length - met;
   // protected animals the player is scored for: netted, and drowned in their own lost nets (head office's are not theirs)
-  const prot = (g.bycatch ? ' · protected caught ' + g.bycatch : '') + (g.ghostBycatch ? ' · ' + g.ghostBycatch + (g.bycatch ? ' more' : ' protected') + ' drowned in your lost nets' : '');
+  const prot = (g.bycatch ? ' · protected caught ' + g.bycatch : '') + (g.ghostBycatch ? ' · ' + g.ghostBycatch + (g.bycatch ? ' in lost nets' : ' protected drowned in your lost nets') : '');
   let sub = 'Met ' + met + ' · short ' + missed + prot + '<br>Warmth ' + Math.round(S.temp * 100) + '% and rising';
   if (g.bankrupt) sub += '<br><span class="warn">The fleet is bankrupt.</span>';
   else if (g.streak > 0) sub += '<br><span class="warn">' + g.streak + ' short in a row. ' + RUN.BANKRUPT_AFTER + ' and the fleet goes under.</span>';

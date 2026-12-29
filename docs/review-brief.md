@@ -26,12 +26,14 @@ It is for curious players, teens and adults, on a desktop or a phone. The point 
 - The seabed: a reef shelf on the left that falls away into a drop-off on the right. The bare slope is the drop-off, not missing content.
 - Jellyfish glow, by day too, and a jellyfish bloom is allowed to look beautiful.
 - On a phone held upright the sunlit scene fills the height between the panels and the toolbar, and the view shows part of the width at a time: the player drags sideways to look along the ocean (two fingers while a tool is picked). The thin bar at the top of the water shows which part is in view. On a desktop the whole width shows.
+- On a wide window the water runs on to both edges; the reef and the animals keep to the middle.
+- Animals are drawn larger than life, the small ones most, so that they can be recognised.
 - Messages from the ocean appear as small notices just under the waterline, centred.
 - On a phone the toolbar is one line for the picked tool, then two rows of tools with short names (Invader, Protect). That line holds the tool's setting (the Excluder for the Trawler, what to pour for Pollute, what to stock) and its hint cut to one line; the hint opens in full the first time a tool is picked in a game and when the player taps it. Warmth, hints, sound, pause, reset and the menu are behind More.
 
 ## Shots
 
-`node tools/shots.js <dir>` (in the repo; `cd tools && npm install` once). Fixed ocean seed and clock: the same command gives the same pictures. The UI uses the system font; set `FONTCONFIG_FILE` to show it as on the owner's PC (Segoe UI).
+`node tools/shots.js <dir>` (in the repo; `cd tools && npm install` once). Fixed ocean seed and clock: the same command gives the same pictures. The UI uses the system font; set `FONTCONFIG_FILE` to show it as on the owner's PC (Segoe UI). `ONLY=05,10` takes just those shots; `PLAIN=1` shows the sea that a browser without WebGL gets.
 
 | Shot | What it shows |
 |---|---|
@@ -47,4 +49,8 @@ It is for curious players, teens and adults, on a desktop or a phone. The point 
 | 10-dead-zone-on-reef-desktop | Farm runoff 4 minutes later: the dead zone fills the lower water and reaches the reef |
 | 11-panned-phone | Sandbox on a phone, the view dragged to the right, over the drop-off |
 | 12-trawler-night-desktop | Sandbox at night, the player's trawler at work |
+| 14-net-close-desktop | The same trawler with the excluder in its net and a full bag, zoomed in on |
+| 15-lost-nets-desktop | Three lost nets drifting, with what they caught |
+| 16-bleached-reef-desktop | A bleached reef in warm water |
+| 17-wide-window | The reef by day in a window of 2560 x 1080 |
 | 13-pollute-phone | Sandbox on a phone, just after picking Pollute: its hint open, what to pour beside it |

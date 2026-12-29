@@ -38,6 +38,9 @@ const SPRITE_BOUNDS = {
 const SPRITE_FRAMES = { fish: 12, shark: 10, turtle: 8, manta: 10, jelly: 8 };
 const BEAT_HZ = { grazer: 1.5, hunter: 1.15, invader: 1.0, shark: 0.7, turtle: 0.6, manta: 0.55, jelly: 0.35 };
 const BEND = { fish: 0.07, shark: 0.045 }; // travelling body wave at the tail, in body sizes (side-view shapes only)
+// Animals are drawn larger than their sim size, so a player can tell a hunter from a grazer at a glance and a shark is a shark.
+// Draw scale only: reach, vision and every other sim distance are unchanged.
+const DRAW_K = { grazer: 1.75, hunter: 1.95, jelly: 1.5, invader: 2.0, turtle: 2.0, shark: 2.9, manta: 2.35 };
 const TINT = [0, 0.16, 0.32, 0.48];        // depth tint levels: share of deep-water colour laid over the animal
 const DEEP_TINT = '#0a3a55';
 
@@ -436,10 +439,10 @@ const SHAPE_DRAW = {
   },
 };
 
-// opts: { ss: pixels per world unit (default 3), tints: depth tint levels to build (default all), only: [species ids] }
+// opts: { ss: sprite pixels per body unit (default: 2 px per world unit at the size it is drawn), tints: depth tint levels to build (default all), only: [species ids] }
 function buildSprites(opts) {
   opts = opts || {};
-  const ss = opts.ss || 3, nTint = Math.max(1, Math.min(TINT.length, opts.tints || TINT.length));
+  const nTint = Math.max(1, Math.min(TINT.length, opts.tints || TINT.length));
   // Fail loudly at load instead of silently skipping an animal: every shape needs all three tables, and every
   // species needs bounds for the shape it names.
   const shapes = new Set([...Object.keys(SPRITE_BOUNDS), ...Object.keys(SPRITE_FRAMES), ...Object.keys(SHAPE_DRAW)]);
@@ -452,7 +455,7 @@ function buildSprites(opts) {
   return SPECIES.map(sp => {
     const shape = sp.plant ? null : sp.shape;
     if (!shape || (opts.only && !opts.only.includes(sp.id))) return null;
-    const sz = sp.size, b0 = SPRITE_BOUNDS[shape](sz), n = SPRITE_FRAMES[shape], A = (BEND[shape] || 0) * sz;
+    const ss = opts.ss || 2.3 * (DRAW_K[sp.id] || 1.6), sz = sp.size, b0 = SPRITE_BOUNDS[shape](sz), n = SPRITE_FRAMES[shape], A = (BEND[shape] || 0) * sz;
     const b = { x0: b0.x0, w: b0.w, y0: b0.y0 - A, h: b0.h + 2 * A }; // room for the body wave, kept symmetric
     const W = Math.ceil(b.w * ss), H = Math.ceil(b.h * ss);
     const levels = Array.from({ length: shape === 'jelly' ? 1 : nTint }, () => []);

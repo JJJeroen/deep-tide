@@ -201,7 +201,7 @@ async function desktop(b) {
   check('ghost nets: a lost net remembers whose trawler lost it, also through a save and load', tags === 'true,false|true,false', tags);
   const vl = simContext().run(`[[10, 0], [0, 10], [6, 4]].map(([b, y]) => verdict({ quota: 1, lost: 0, bio: 1, water: 1, bycatch: b, ghostBycatch: y })).join('|')`);
   check('verdict: the bycatch line says where the protected animals died (netted, drowned in the lost nets, both)', vl === ['came up in the nets with the catch.', 'drowned in the nets it lost.',
-    'came up in the nets with the catch, and more drowned in the ones it lost.'].map(e => 'The fleet was fed. Turtles and sharks ' + e).join('|'), vl);
+    'came up with the catch or drowned in the nets it lost.'].map(e => 'The fleet was fed. Turtles and sharks ' + e).join('|'), vl);
   const gb = await p.evaluate(() => {
     const g = S.game, b0 = g.bycatch, k0 = g.ghostKills, p0 = g.ghostProt, y0 = g.ghostBycatch;
     loseNet(900, 300); loseNet(1100, 300, true); const own = S.ghosts[S.ghosts.length - 2], ho = S.ghosts[S.ghosts.length - 1];
@@ -217,7 +217,7 @@ async function desktop(b) {
     for (const [n, m] of [[0, 0], [4, 0], [0, 2], [4, 2]]) { g.bycatch = n; g.ghostBycatch = m; updateHud(); out.push(document.getElementById('hudSub').textContent.split('Warmth')[0]); }
     g.bycatch = b; g.ghostBycatch = y; updateHud(); return out; });
   check('run: the HUD line reads right with no, netted, lost-net and both kinds of protected deaths', /^Met \d+ · short \d+$/.test(hc[0]) && /· protected caught 4$/.test(hc[1])
-    && /· 2 protected drowned in your lost nets$/.test(hc[2]) && /· protected caught 4 · 2 more drowned in your lost nets$/.test(hc[3]), hc.join(' | '));
+    && /· 2 protected drowned in your lost nets$/.test(hc[2]) && /· protected caught 4 · 2 in lost nets$/.test(hc[3]), hc.join(' | '));
   // the player's own lost nets carry a "Your lost net" tag; head office's do not (one frame, its text calls recorded)
   const tg = await p.evaluate(() => { const own = S.ghosts.find(g => !g.company), ho = S.ghosts.find(g => g.company), seen = [], f = ctx.fillText, m = ptr.mouse;
     ctx.fillText = function (t, x) { if (/lost net/i.test(t)) seen.push({ t, x }); return f.apply(this, arguments); };
@@ -691,7 +691,7 @@ async function timelapse(b) {
   const plain = await run(false), nPlain = await count(p, () => TL.frames.length);
   const taped = await run(true), nTaped = await count(p, () => TL.frames.length);
   check('timelapse: a 400 s fixed-seed run gives the same result with the recorder on', plain === taped && nPlain === 0 && nTaped === 201, nTaped + ' frames');
-  await wait(p, 800);
+  await p.waitForFunction(() => TL.frames.every(f => f.blob), null, { timeout: 15000 }).catch(() => {}); // the encoding goes on after the run
   check('timelapse: every frame becomes a JPEG, one every 2 s, within the memory cap', await count(p, () =>
     TL.frames.every((f, i) => f.blob && f.blob.type === 'image/jpeg' && (i === 0 || Math.abs(f.t - TL.frames[i - 1].t - 2) < 0.05)) && TL.frames.length <= TL.MAX),
     await count(p, () => (TL.frames.reduce((a, f) => a + f.blob.size, 0) / 1e6).toFixed(2) + ' MB'));
@@ -1048,9 +1048,47 @@ async function generations(b) {
   await m.close();
 }
 
+// The new water. The checks above run without WebGL, and so on the plain sea; these on the shader (in software here, so few frames).
+async function water() {
+  console.log('water');
+  const b = await chromium.launch({ executablePath: browserPath(), args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  try {
+    const p = await openPage(b, 900, 560);
+    await p.evaluate(() => { window.requestAnimationFrame = () => 0; }); // this test draws its own frames
+    await wait(p, 300); await p.click('[data-mode=sandbox]');
+    // the mean colour of a piece of the window, after drawing one frame
+    await p.evaluate(() => { window.__look = (x, y, w = 60, h = 60, draw = true) => { if (draw) { lastNow = 0; drawFrame(performance.now()); } const k = view.width / innerWidth, d = viewCtx.getImageData(x * k, y * k, w * k, h * k).data, c = [0, 0, 0]; for (let i = 0; i < d.length; i++) if (i % 4 < 3) c[i % 4] += d[i] / (d.length / 4); return c.map(Math.round); }; });
+    const lit = c => c[0] + c[1] + c[2];
+    const day = await p.evaluate(() => { S.t = 20; const q = [__look(420, 80), __look(420, 300, 60, 60, false), __look(2, 200, 20, 20, false)]; return { ok: WATER.ok, on: WATER.on, q }; });
+    check('water: the shader compiles and paints: light above, dark below, and up to the edge of the window', day.ok && day.on && lit(day.q[0]) > lit(day.q[1]) + 60 && day.q[0][2] > day.q[0][0] + 60 && lit(day.q[2]) > 60, JSON.stringify(day.q));
+    const night = await p.evaluate(() => { const t0 = S.t; while (nightAt(S.t) < 0.98) S.t += 1; S.night = nightAt(S.t); const c = __look(420, 80); S.t = t0; S.night = nightAt(t0); return c; });
+    check('water: night takes the light away', lit(night) < lit(day.q[0]) * 0.4, JSON.stringify(night));
+    // the light in the water is only drawing: the ocean runs the same with and without it
+    const run = on => p.evaluate(`(() => { WATER.ok = ${on}; newGame('sandbox'); resetWorld('water-fp'); resetDeep('water-fp'); for (let i = 0; i < 600; i++) { step(1 / 30); stepDeep(1 / 30); if (i % 150 === 0) drawFrame(performance.now()); } const f = ${FP}; WATER.ok = true; return f; })()`);
+    check('water: the ocean runs the same with and without the shader', await run(true) === await run(false));
+    const pic = await p.evaluate(() => { const c = renderPhoto(), g = c.getContext('2d'), d = g.getImageData(c.width * 0.45 | 0, c.height * 0.2 | 0, 1, 1).data; return { w: c.width, h: c.height, rgb: [...d].slice(0, 3), back: ctx === viewCtx && !shooting }; });
+    check('water: a photo has it too, and the screen goes on', pic.w > 1500 && pic.rgb[2] > 60 && pic.back, JSON.stringify(pic));
+    // a device that cannot keep up steps down, one that is slow for another reason keeps the finest step that makes no difference
+    const pace = await p.evaluate(() => {
+      const go = f => { WATER.q = 0; PACE.done = false; PACE.med.length = PACE.times.length = PACE.sum = 0; for (let i = 0; i < 2000 && !PACE.done; i++) keepPace(f(WATER.q, i)); const q = WATER.q; WATER.q = 0; PACE.done = false; PACE.med.length = PACE.times.length = PACE.sum = 0; return q; };
+      return { fast: go(() => 1 / 60), hiccups: go((q, i) => i % 40 ? 1 / 60 : 0.1), saver: go(() => 1 / 30), slow: go(q => [0.06, 0.02, 0.016][q]), slower: go(q => [0.08, 0.05, 0.016][q]), crawls: go(q => [0.1, 0.1, 0.03][q]) };
+    });
+    check('water: it steps down on a slow device, and only there', JSON.stringify(pace) === JSON.stringify({ fast: 0, hiccups: 0, saver: 0, slow: 1, slower: 2, crawls: 2 }), JSON.stringify(pace));
+    // the phone takes the graphics memory back while the game is in the background: the plain sea, until it is there again
+    const lost = await p.evaluate(async () => {
+      const x = GL.ctx.getExtension('WEBGL_lose_context'), when = e => new Promise(r => waterCanvas.addEventListener(e, () => setTimeout(r, 0), { once: true }));
+      const a = when('webglcontextlost'); x.loseContext(); await a; const plain = { c: __look(420, 80), on: WATER.on };
+      const z = when('webglcontextrestored'); x.restoreContext(); await z; return { plain, again: { c: __look(420, 80), on: WATER.on } };
+    });
+    check('water: when the graphics context is lost the plain sea takes over, and the light comes back with it', !lost.plain.on && lit(lost.plain.c) > 60 && lost.again.on && Math.abs(lit(lost.again.c) - lit(day.q[0])) < 60, JSON.stringify(lost));
+    errorCheck('water');
+    await shot(p, 'water');
+  } finally { await b.close(); }
+}
+
 (async () => {
   const b = await chromium.launch({ executablePath: browserPath(), args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
-  try { for (const f of [desktop, seeds, photoMode, followMode, timelapse, generations, phone, installable]) if (!ONLY || ONLY.includes(f.name)) await f(b); }
+  try { for (const f of [desktop, seeds, photoMode, followMode, timelapse, generations, phone, installable, water]) if (!ONLY || ONLY.includes(f.name)) await f(b); }
   catch (e) { check('test ran to the end', false, e.message.split('\n')[0]); }
   finally { await b.close(); }
   const failed = results.filter(r => !r.ok);
