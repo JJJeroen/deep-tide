@@ -39,6 +39,8 @@ async function openPage(b, w, h, phone) {
   await p.goto(URL);
   return p;
 }
+// the tests play a whole run in one go, so hundreds of JPEGs are still being encoded when it ends (in play: one every 2 s)
+const tlEncoded = p => p.waitForFunction(() => TL.frames.every(f => f.blob), null, { timeout: 15000 }).catch(() => {});
 function errorCheck(name) { check(name + ': no page or console errors', !errors.length, errors.slice(0, 3).join(' | ')); errors = []; }
 
 async function desktop(b) {
@@ -201,7 +203,7 @@ async function desktop(b) {
   check('ghost nets: a lost net remembers whose trawler lost it, also through a save and load', tags === 'true,false|true,false', tags);
   const vl = simContext().run(`[[10, 0], [0, 10], [6, 4]].map(([b, y]) => verdict({ quota: 1, lost: 0, bio: 1, water: 1, bycatch: b, ghostBycatch: y })).join('|')`);
   check('verdict: the bycatch line says where the protected animals died (netted, drowned in the lost nets, both)', vl === ['came up in the nets with the catch.', 'drowned in the nets it lost.',
-    'came up in the nets with the catch, and more drowned in the ones it lost.'].map(e => 'The fleet was fed. Turtles and sharks ' + e).join('|'), vl);
+    'came up with the catch or drowned in the nets it lost.'].map(e => 'The fleet was fed. Turtles and sharks ' + e).join('|'), vl);
   const gb = await p.evaluate(() => {
     const g = S.game, b0 = g.bycatch, k0 = g.ghostKills, p0 = g.ghostProt, y0 = g.ghostBycatch;
     loseNet(900, 300); loseNet(1100, 300, true); const own = S.ghosts[S.ghosts.length - 2], ho = S.ghosts[S.ghosts.length - 1];
@@ -217,7 +219,7 @@ async function desktop(b) {
     for (const [n, m] of [[0, 0], [4, 0], [0, 2], [4, 2]]) { g.bycatch = n; g.ghostBycatch = m; updateHud(); out.push(document.getElementById('hudSub').textContent.split('Warmth')[0]); }
     g.bycatch = b; g.ghostBycatch = y; updateHud(); return out; });
   check('run: the HUD line reads right with no, netted, lost-net and both kinds of protected deaths', /^Met \d+ · short \d+$/.test(hc[0]) && /· protected caught 4$/.test(hc[1])
-    && /· 2 protected drowned in your lost nets$/.test(hc[2]) && /· protected caught 4 · 2 more drowned in your lost nets$/.test(hc[3]), hc.join(' | '));
+    && /· 2 protected drowned in your lost nets$/.test(hc[2]) && /· protected caught 4 · 2 in lost nets$/.test(hc[3]), hc.join(' | '));
   // the player's own lost nets carry a "Your lost net" tag; head office's do not (one frame, its text calls recorded)
   const tg = await p.evaluate(() => { const own = S.ghosts.find(g => !g.company), ho = S.ghosts.find(g => g.company), seen = [], f = ctx.fillText, m = ptr.mouse;
     ctx.fillText = function (t, x) { if (/lost net/i.test(t)) seen.push({ t, x }); return f.apply(this, arguments); };
@@ -492,6 +494,39 @@ async function photoMode(b) {
 
 // M9 installable: over http (there are no service workers on file://) the worker installs and takes the page, Chromium
 // finds nothing that stops an install, and with the server gone an ocean link still loads from the worker's copy and plays
+// A push while a player has the old version in the browser's cache (GitHub Pages: ten minutes), and then a reload. A server that serves
+// one version and then another; the "old" one is this one with a script that does not fit the page any more.
+async function pushed(b) {
+  console.log('a push, and a reload');
+  check('push: the scripts carry the version of what is in them (node tools/stamp.js)', require('./stamp.js').current());
+  const http = require('http'), TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
+  let old = true;
+  const srv = http.createServer((req, res) => {
+    let f = decodeURIComponent(req.url.split('?')[0]); if (f.endsWith('/')) f += 'index.html';
+    const fp = path.join(ROOT, f); if (!fp.startsWith(ROOT + path.sep) || !fs.existsSync(fp)) { res.writeHead(404); res.end(); return; }
+    let body = fs.readFileSync(fp); // before the push: other versions, and scripts that claim names the new ones need
+    if (old && /index\.html|sw\.js/.test(f)) body = body.toString().replace(/\?v=\w+/g, '?v=0ld');
+    if (old && f.endsWith('scene.js')) body = body + '\nconst REEFPIC2 = 1; window.__oldScene = true;';
+    res.writeHead(200, { 'Content-Type': TYPES[path.extname(fp)] || 'application/octet-stream', 'Cache-Control': 'max-age=600' }); res.end(body);
+  });
+  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  const ctx = await b.newContext({ viewport: { width: 1000, height: 640 } });
+  try {
+    const p = await ctx.newPage(); p.on('pageerror', e => errors.push(String(e)));
+    const base = 'http://127.0.0.1:' + srv.address().port + '/', runs = () => count(p, async () => { document.querySelector('[data-mode=sandbox]').click(); const t = S.t; for (let i = 0; i < 50 && S.t < t + 0.2; i++) await new Promise(r => setTimeout(r, 100)); return { runs: S.t >= t + 0.2, old: !!window.__oldScene }; });
+    await p.goto(base); await p.evaluate(() => navigator.serviceWorker.ready); await p.reload(); await wait(p, 400);
+    const before = await runs();
+    old = false; await p.reload(); await wait(p, 400); const after = await runs();
+    check('push: a reload just after it gets all of the new version, and the game runs', before.runs && before.old && after.runs && !after.old, JSON.stringify({ before, after }));
+    await p.reload();
+    const kept = await count(p, async () => { let k; for (let i = 0; i < 40; i++) { k = (await (await caches.open('deep-tide')).keys()).map(k => new URL(k.url)).filter(u => u.pathname.endsWith('.js')).map(u => u.pathname + u.search); if (k.length === 16 && !k.some(u => u.includes('0ld'))) break; await new Promise(r => setTimeout(r, 150)); } return k; });
+    check('push: no script of the old version is kept for offline', kept.length === 16 && !kept.some(u => u.includes('0ld')), kept.length + ' kept');
+    await new Promise(r => { srv.closeAllConnections(); srv.close(r); });
+    await p.reload(); await wait(p, 400); const off = await runs();
+    check('push: offline after it, the new version runs', off.runs && !off.old, JSON.stringify(off));
+    errorCheck('push');
+  } finally { await ctx.close(); srv.close(); }
+}
 async function installable(b) {
   console.log('installable (http)');
   const http = require('http');
@@ -589,9 +624,11 @@ async function phone(b) {
     return at(a); });
   await p.touchscreen.tap(q.x, q.y); await wait(p, 300);
   check('phone: tapping an animal follows it (the card names it)', await count(p, () => !!FOLLOW.a && !document.getElementById('follow').hidden && document.querySelector('#follow .fn').textContent.length > 2));
-  const gap = await p.evaluate(() => { for (let x = 40; x < innerWidth - 40; x += 20) for (let y = topReserve + 120; y < innerHeight - barH - 200; y += 20) { const w = toWorld({ clientX: x, clientY: y }); if (!pickAnimal(w.x, w.y, 70) && !ghostAt(w.x, w.y, 40)) return { x, y }; } return null; });
+  await p.waitForFunction(() => FOLLOW.p === 1, null, { timeout: 6000 }).catch(() => {}); // zoomed in; and nothing may swim into the empty spot before the tap
+  const gap = await p.evaluate(() => { paused = true; for (let x = 40; x < innerWidth - 40; x += 20) for (let y = topReserve + 120; y < innerHeight - barH - 200; y += 20) { const w = toWorld({ clientX: x, clientY: y }); if (!pickAnimal(w.x, w.y, 70) && !ghostAt(w.x, w.y, 40)) return { x, y }; } return null; });
   await p.touchscreen.tap(gap.x, gap.y); await p.waitForFunction(() => !FOLLOW.a && FOLLOW.p === 0, null, { timeout: 6000 }).catch(() => {});  // empty water: lets go
   check('phone: a tap on empty water lets go and the view is back', await count(p, () => !FOLLOW.a && FOLLOW.p === 0 && scale === baseScale));
+  await p.evaluate(() => { paused = false; });
   // the species panel is a strip of dots and counts; a tap opens it over the water without moving the column
   check('phone: species panel starts folded (names, no sparklines), the column starts under it', await count(p, () =>
     !document.getElementById('stats').classList.contains('open') && topReserve < 140 && !document.querySelector('#row0 .spark').offsetParent && !!document.querySelector('#row0 .nm').offsetParent), 'top ' + await count(p, () => topReserve));
@@ -691,7 +728,7 @@ async function timelapse(b) {
   const plain = await run(false), nPlain = await count(p, () => TL.frames.length);
   const taped = await run(true), nTaped = await count(p, () => TL.frames.length);
   check('timelapse: a 400 s fixed-seed run gives the same result with the recorder on', plain === taped && nPlain === 0 && nTaped === 201, nTaped + ' frames');
-  await wait(p, 800);
+  await tlEncoded(p);
   check('timelapse: every frame becomes a JPEG, one every 2 s, within the memory cap', await count(p, () =>
     TL.frames.every((f, i) => f.blob && f.blob.type === 'image/jpeg' && (i === 0 || Math.abs(f.t - TL.frames[i - 1].t - 2) < 0.05)) && TL.frames.length <= TL.MAX),
     await count(p, () => (TL.frames.reduce((a, f) => a + f.blob.size, 0) / 1e6).toFixed(2) + ' MB'));
@@ -710,7 +747,7 @@ async function timelapse(b) {
   check('timelapse: the page records on its own at 4x (real frames)', live.n >= 2 && Math.abs(live.n - (Math.floor(live.t / 2) + 1)) <= 1, JSON.stringify(live));
   await p.evaluate(() => { newGame('run'); resetWorld('tl-end'); resetDeep('tl-end'); startRun(); tlReset(); mode = 'run'; speedMul = 1; paused = true;
     for (let i = 0; i < 30 * 600; i++) { step(1 / 30); stepDeep(1 / 30); tlStep(); if (S.game.over) break; } tlStep(true); });
-  await wait(p, 800);
+  await tlEncoded(p);
   check('timelapse: 301 frames over a full run, the last one at 10:00', await count(p, () => TL.frames.length === 301 && TL.frames[300].t >= 599.9 && TL.frames[300].blob), await count(p, () => TL.frames.length));
   await p.evaluate(() => { showEnd(); });
   check('timelapse: the end screen shows the player, playing at once', await count(p, () => !document.getElementById('tl').hidden && document.getElementById('tlPlay').textContent === 'Playing'));
@@ -737,7 +774,7 @@ async function timelapse(b) {
   q.on('pageerror', e => errors.push(String(e)));
   await q.goto(URL + '?seed=tl-phone'); await wait(q, 400); await q.tap('[data-mode=run]'); await wait(q, 400);
   await q.evaluate(() => { for (let i = 0; i < 30 * 600; i++) { step(1 / 30); stepDeep(1 / 30); tlStep(); if (S.game.over) break; } tlStep(true); paused = true; showEnd(); }); // the last JPEG is still encoding when the end screen opens
-  await wait(q, 800);
+  await tlEncoded(q); await wait(q, 800);
   check('timelapse: the last frame is shown as itself even if it was still encoding when the end screen opened', await count(q, () => document.getElementById('tlClock').textContent === '10:00' && !!TL.frames[TL.frames.length - 1].blob));
   check('timelapse (reduced motion): it waits for Play and shows the last frame', await count(q, () => document.getElementById('tlPlay').textContent === 'Play' && !document.getElementById('tlPlay').disabled && TL.play.last === TL.frames.length - 1));
   check('timelapse (phone): the picture fits the card', await count(q, () => { const c = document.getElementById('tlc').getBoundingClientRect(), k = document.getElementById('endCard').getBoundingClientRect(); return c.width > 250 && c.left >= k.left && c.right <= k.right + 0.5 && c.right <= innerWidth; }));
@@ -1048,9 +1085,64 @@ async function generations(b) {
   await m.close();
 }
 
+// The new water. The checks above run without WebGL, and so on the plain sea; these on the shader (in software here, so few frames).
+async function water() {
+  console.log('water');
+  const b = await chromium.launch({ executablePath: browserPath(), args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  try {
+    const p = await openPage(b, 900, 560);
+    await p.evaluate(() => { window.requestAnimationFrame = () => 0; }); // this test draws its own frames
+    await wait(p, 300); await p.click('[data-mode=sandbox]');
+    // the mean colour of a piece of the window, after drawing one frame
+    await p.evaluate(() => { window.__look = (x, y, w = 60, h = 60, draw = true) => { if (draw) { lastNow = 0; drawFrame(performance.now()); } const k = view.width / innerWidth, d = viewCtx.getImageData(x * k, y * k, w * k, h * k).data, c = [0, 0, 0]; for (let i = 0; i < d.length; i++) if (i % 4 < 3) c[i % 4] += d[i] / (d.length / 4); return c.map(Math.round); }; });
+    const lit = c => c[0] + c[1] + c[2];
+    const day = await p.evaluate(() => { S.t = 20; const q = [__look(420, 80), __look(420, 300, 60, 60, false), __look(2, 200, 20, 20, false)]; return { ok: WATER.ok, on: WATER.on, q }; });
+    check('water: the shader compiles and paints: light above, dark below, and up to the edge of the window', day.ok && day.on && lit(day.q[0]) > lit(day.q[1]) + 60 && day.q[0][2] > day.q[0][0] + 60 && lit(day.q[2]) > 60, JSON.stringify(day.q));
+    const night = await p.evaluate(() => { const t0 = S.t; while (nightAt(S.t) < 0.98) S.t += 1; S.night = nightAt(S.t); const c = __look(420, 80); S.t = t0; S.night = nightAt(t0); return c; });
+    check('water: night takes the light away', lit(night) < lit(day.q[0]) * 0.55, JSON.stringify(night));
+    // the light in the water is only drawing: the ocean runs the same with and without it
+    const run = (on, draws) => p.evaluate(`(() => { WATER.ok = ${on}; newGame('sandbox'); resetWorld('water-fp'); resetDeep('water-fp');
+      for (let i = 0; i < 900; i++) { if (i === 60) startTrawl(450); if (i === 90) loseNet(600, 300); if (i > 200 && i < 500) dumpAt(700, 300, 1 / 30, 'runoff'); if (i === 300) placeMpa({ x0: 900, x1: 1200 }, 5);
+        step(1 / 30); stepDeep(1 / 30); if (${draws} && i % 100 === 0) { drawFrame(performance.now()); if (i === 400) renderPhoto(); } }
+      const f = ${FP2}; WATER.ok = true; return f; })()`);
+    const never = await run(true, false);
+    check('water: drawing never changes the ocean, with or without the shader (a trawl, a lost net, runoff, a protected area, a photo)', await run(true, true) === never && await run(false, true) === never);
+    const pic = await p.evaluate(() => { newGame('sandbox'); const px = c => { const g = c.getContext('2d'), o = []; for (let i = 0; i < 150; i++) o.push(...g.getImageData(c.width * (0.03 + 0.94 * (i % 15) / 14) | 0, c.height * (0.12 + 0.5 * (i / 15 | 0) / 9) | 0, 1, 1).data.slice(0, 3)); return o; };
+      WATER.ok = false; const n = px(renderPhoto()); WATER.ok = true; const c = renderPhoto(), m = px(c), diff = Math.round(m.reduce((s, v, i) => s + Math.abs(v - n[i]), 0) / m.length), g = c.getContext('2d'), d = g.getImageData(c.width * 0.45 | 0, c.height * 0.2 | 0, 1, 1).data; return { w: c.width, h: c.height, rgb: [...d].slice(0, 3), diff, back: ctx === viewCtx && !shooting }; });
+    check('water: a photo has it too, and the screen goes on', pic.w > 1500 && pic.diff > 12 && pic.back, JSON.stringify(pic));
+    // a device that cannot keep up steps down, one that is slow for another reason keeps the finest step that makes no difference
+    const pace = await p.evaluate(() => {
+      const go = f => { WATER.q = 0; PACE.done = false; PACE.med.length = PACE.times.length = PACE.sum = 0; for (let i = 0; i < 2000 && !PACE.done; i++) keepPace(f(WATER.q, i)); const q = WATER.q; WATER.q = 0; PACE.done = false; PACE.med.length = PACE.times.length = PACE.sum = 0; return q; };
+      return { fast: go(() => 1 / 60), hiccups: go((q, i) => i % 40 ? 1 / 60 : 0.1), saver: go(() => 1 / 30), slow: go(q => [0.06, 0.02, 0.016][q]), slower: go(q => [0.08, 0.05, 0.016][q]), crawls: go(q => [0.1, 0.1, 0.03][q]), soft: go(q => [0.445, 0.265, 0.123][q]), away: go((q, i) => i % 30 ? 1 / 60 : 5),
+        // much slower later on: it measures again; and a new game tries one step finer
+        later: (() => { WATER.q = 0; PACE.done = false; PACE.med.length = PACE.times.length = PACE.sum = 0; for (let i = 0; i < 1000; i++) keepPace(1 / 30); for (let i = 0; i < 1000; i++) keepPace([0.09, 0.07, 0.03][WATER.q]); return WATER.q; })(),
+        again: (() => { paceAgain(); for (let i = 0; i < 1000; i++) keepPace(1 / 60); const q = WATER.q; WATER.q = 0; PACE.done = false; PACE.med.length = PACE.times.length = PACE.sum = 0; return q; })() };
+    });
+    check('water: it steps down on a slow device, and only there', JSON.stringify(pace) === JSON.stringify({ fast: 0, hiccups: 0, saver: 0, slow: 1, slower: 2, crawls: 2, soft: 2, away: 0, later: 2, again: 1 }), JSON.stringify(pace));
+    // the same through the game's own loop, with frames that take most of half a second on the shader
+    const loop = await p.evaluate(() => { const real = drawFrame; let now = 1e6; drawFrame = () => {}; WATER.q = 0; lastNow = 0; PACE.done = false; PACE.med.length = PACE.times.length = PACE.sum = 0; for (let i = 0; i < 200 && !PACE.done; i++) { now += [445, 265, 123][WATER.q]; frame(now); } drawFrame = real; const q = WATER.q; WATER.q = 0; PACE.done = false; PACE.med.length = 0; lastNow = 0; return q; });
+    check('water: a browser that draws it without a graphics card ends on the plain sea', loop === 2, 'step ' + loop);
+    // a window that has no size for a moment (split screen, folded away) does not stop the game
+    await p.setViewportSize({ width: 900, height: 560 });
+    const zero = await p.evaluate(() => { let next = null; const raf = window.requestAnimationFrame; window.requestAnimationFrame = f => { next = f; return 1; }; const own = Object.getOwnPropertyDescriptor(window, 'innerHeight'); let err = '';
+      Object.defineProperty(window, 'innerHeight', { configurable: true, get: () => 0 }); resize(); try { frame(2e6); } catch (e) { err = String(e); } const going = next === frame; next = null; Object.defineProperty(window, 'innerHeight', own);
+      resize(); try { frame(2e6 + 16); } catch (e) { err += String(e); } window.requestAnimationFrame = raf; return { err, going, again: next === frame, c: __look(420, 80) }; });
+    check('water: a window without a size for a moment does not stop the game', !zero.err && zero.going && zero.again && lit(zero.c) > 100, JSON.stringify(zero));
+    // the phone takes the graphics memory back while the game is in the background: the plain sea, until it is there again
+    const lost = await p.evaluate(async () => {
+      const x = GL.ctx.getExtension('WEBGL_lose_context'), when = e => new Promise(r => waterCanvas.addEventListener(e, () => setTimeout(r, 0), { once: true }));
+      const before = __look(420, 80), a = when('webglcontextlost'); x.loseContext(); await a; const plain = { c: __look(420, 80), on: WATER.on };
+      const z = when('webglcontextrestored'); x.restoreContext(); await z; return { before, plain, again: { c: __look(420, 80), on: WATER.on } };
+    });
+    check('water: when the graphics context is lost the plain sea takes over, and the light comes back with it', !lost.plain.on && lit(lost.plain.c) > 60 && lost.again.on && Math.abs(lit(lost.again.c) - lit(lost.before)) < 12, JSON.stringify(lost));
+    errorCheck('water');
+    await shot(p, 'water');
+  } finally { await b.close(); }
+}
+
 (async () => {
   const b = await chromium.launch({ executablePath: browserPath(), args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
-  try { for (const f of [desktop, seeds, photoMode, followMode, timelapse, generations, phone, installable]) if (!ONLY || ONLY.includes(f.name)) await f(b); }
+  try { for (const f of [desktop, seeds, photoMode, followMode, timelapse, generations, phone, installable, pushed, water]) if (!ONLY || ONLY.includes(f.name)) await f(b); }
   catch (e) { check('test ran to the end', false, e.message.split('\n')[0]); }
   finally { await b.close(); }
   const failed = results.filter(r => !r.ok);

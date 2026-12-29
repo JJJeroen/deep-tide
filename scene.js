@@ -1,7 +1,7 @@
-// ---------- the scene (M4, "the look") ----------
-// Sky and fleet above the waterline, a reef shelf that falls away into a drop-off, light shafts and caustics,
-// marine snow, a day/night cycle, and a darkness layer that every light source cuts into: glowing jellyfish and
-// plankton, a trawler's deck lights. (A Watch lamp was tried and dropped: the reef is never dark enough to need it;
+// ---------- the scene (M4, "the look"; repainted 2026-12-29) ----------
+// Sky and fleet above the waterline, marine snow, a day/night cycle, and a darkness layer that every light source cuts into:
+// glowing jellyfish and plankton, a trawler's deck lights. The water, its light and the sky are painted by a shader (water.js); where
+// that is not to be had, by the plain versions here. The reef is in reef.js. (A Watch lamp was tried and dropped: the reef is never dark enough to need it;
 // it belongs to the deep layer, M7.)
 // Render only. Everything here reads S and never writes it, so the sim (and tune.js) are untouched by it.
 
@@ -31,20 +31,25 @@ function updateMood(t) {
   MOOD.cols = { top, mid, deep };
 }
 
+// the water fills the window when the shader paints it; the plain sea ends at the world's edges and fades there (drawEdges)
+const viewL = () => WATER.on ? Math.min(0, -ox / scale) : 0, viewR = () => WATER.on ? Math.max(WW, (target().w - ox) / scale) : WW;
 function drawWater() {
+  if (WATER.on) { layPlate(ctx, 0, 'source-over'); return; }
   const c = MOOD.cols, g = ctx.createLinearGradient(0, 0, 0, WH);
   g.addColorStop(0, c.top); g.addColorStop(0.36, c.mid); g.addColorStop(1, c.deep);
   ctx.fillStyle = g; ctx.fillRect(0, -4, WW, WH + 4); // up past the wave troughs, so no gap shows under the sky
+  ctx.fillStyle = mixHex(c.deep, c.mid, 0.35); // a far ridge beyond the drop-off
+  ctx.beginPath(); ctx.moveTo(0, WH); for (let i = 0; i < RIDGE.length; i++) ctx.lineTo(i * 20, RIDGE[i]); ctx.lineTo(WW, WH); ctx.fill();
 }
 
-// ---- light from above: slow shafts, and caustics dancing just under the surface. Night and fouled water swallow both.
+// ---- light from above, for the plain sea: slow shafts, and caustics dancing just under the surface. Night and fouled water swallow both.
 // The shafts are drawn on a small canvas and scaled up with smoothing, so their edges blur over ~13 px like light in water
 // (crisp wedges read as flat vector art); the caustics stay sharp.
 const SHW = 120, SHH = 54, shaftCanvas = document.createElement('canvas'); shaftCanvas.width = SHW; shaftCanvas.height = SHH;
 const shg = shaftCanvas.getContext('2d');
 function drawSunlight(t) {
   const k = (1 - MOOD.n) * (1 - 0.85 * MOOD.pol);
-  if (k < 0.02) return;
+  if (WATER.on || k < 0.02) return;
   // the shafts share one vertical gradient and go out as a single fill; the caustics as a single stroke
   shg.setTransform(1, 0, 0, 1, 0, 0); shg.clearRect(0, 0, SHW, SHH);
   shg.setTransform(SHW / WW, 0, 0, SHH / (WH * 0.72), 0, 0);
@@ -70,145 +75,15 @@ function drawSunlight(t) {
   ctx.restore();
 }
 
-// ---- seabed: a reef shelf on the left that slopes away into a drop-off on the right.
-// The shelf rises a little above the band wandering animals keep out of (soft wall at WH - 70) so it clears the toolbar;
-// it is drawn behind the animals, so one that swims down there passes in front of the coral rather than into it.
+// ---- seabed: a reef shelf on the left that slopes away into a drop-off on the right (drawn in reef.js).
+// The shelf rises a little above the band wandering animals keep out of (soft wall at WH - 70) so it clears the toolbar.
 const BED = [];
 for (let x = 0; x <= WW; x += 10) BED.push(bedAt(x)); // sim.js: the trawl scars this floor
 const bedY = x => BED[Math.max(0, Math.min(BED.length - 1, Math.round(x / 10)))];
 const RIDGE = []; // a far ridge beyond the drop-off, faint, for depth
 for (let x = 0; x <= WW; x += 20) RIDGE.push(872 + Math.sin(x * 0.006 + 1) * 14 + Math.sin(x * 0.021) * 6);
 
-// coral health (render only): heat bleaches the reef, and a reef that stays bleached dies and is overgrown by algae.
-// It bleaches within tens of seconds and dies over minutes, but recovers far more slowly than either.
-const REEF = { dull: 0, key: '' }; // bleaching and death are sim state (S.reef): a dead reef stops sheltering fish
-const REEF_X = 900, REEF_Y0 = 640, REEF_H = WH - REEF_Y0;
-const reefCanvas = document.createElement('canvas'), rg = reefCanvas.getContext('2d');
-const CORAL = ['#e0786c', '#d99c4c', '#9a6bc0', '#5aa99b', '#e3bd62', '#c75c78', '#e88a5a'];
-const reefItems = (() => {
-  const r = seeded(7), out = [];
-  for (let i = 0; i < 58; i++) {
-    const x = 10 + r() * (REEF_X - 160) * Math.pow(r(), 0.35);
-    out.push({ x, kind: r(), col: CORAL[(r() * CORAL.length) | 0], s: r(), size: 0.7 + r() * 0.6, seed: (r() * 1e9) | 0 });
-  }
-  return out.sort((a, b) => a.size - b.size); // small ones behind
-})();
-function coralCol(it) {
-  // each colony has its own heat tolerance, so bleaching comes in patches instead of all at once
-  const b = smooth(it.s * 0.6, it.s * 0.6 + 0.4, S.reef.bleach), d = smooth(it.s * 0.5, it.s * 0.5 + 0.5, S.reef.dead);
-  let c = mixHex(it.col, '#f1ece2', b * 0.92);
-  c = mixHex(c, '#6d6a4c', d * 0.85);
-  c = mixHex(c, '#4c4532', REEF.dull * 0.5);
-  c = mixHex(c, '#77736a', Math.min(1, scarAt(it.x) * 1.3) * 0.85); // trawled: broken, grey, under silt
-  c = mixHex(c, '#45433a', hypoAt(it.x) * 0.85); // a dead zone settled on the shelf: the colonies go grey and dull
-  c = mixHex(c, '#0b3a50', 0.34); // seen through 50 m of water: the reds and yellows go first
-  c = mixHex(c, '#16301f', MOOD.green * 0.5); // a bloom overhead takes the light: the reef sinks into green gloom
-  c = mixHex(c, '#2a2a22', MOOD.pol * 0.35); // and murky water dims it
-  return mixHex(c, '#02070d', MOOD.n * 0.55); // night: the reef goes dark with the water; light on it comes from living things
-}
-// How short of oxygen the water just above the shelf is at x (sim.js S.odef: the dead zone sinks and settles on the reef
-// minutes after a bloom). Render only: the reef looks stifled; its health in the sim (S.reef) is heat's alone.
-function hypoAt(x) {
-  const c = Math.max(0, Math.min(GCOLS - 1, Math.floor(x / GC))), r0 = Math.floor(bedY(x) / GC);
-  let v = 0;
-  for (let r = Math.max(0, r0 - 2); r <= Math.min(GROWS - 1, r0); r++) v = Math.max(v, S.odef[r * GCOLS + c]);
-  return smooth(0.12, 0.55, v);
-}
-function branch(g, x, y, a, len, d, r) {
-  const x2 = x + Math.cos(a) * len, y2 = y + Math.sin(a) * len;
-  g.lineWidth = Math.max(1, d * 1.6); g.beginPath(); g.moveTo(x, y); g.lineTo(x2, y2); g.stroke();
-  if (d > 1) { branch(g, x2, y2, a - 0.4 - r() * 0.3, len * 0.74, d - 1, r); branch(g, x2, y2, a + 0.4 + r() * 0.3, len * 0.74, d - 1, r); }
-  else { g.beginPath(); g.arc(x2, y2, 1.7, 0, TAU); g.fill(); }
-}
-function buildReef() {
-  const s = 2;
-  if (reefCanvas.width !== REEF_X * s) { reefCanvas.width = REEF_X * s; reefCanvas.height = REEF_H * s; }
-  rg.setTransform(s, 0, 0, s, 0, -REEF_Y0 * s); rg.clearRect(0, REEF_Y0, REEF_X, REEF_H); rg.lineCap = 'round';
-  // the rock the reef grows on
-  const rr = seeded(3);
-  for (let i = 0; i < 16; i++) {
-    const x = rr() * (REEF_X - 80), y = bedY(x) + 4, w = 18 + rr() * 38, h = 10 + rr() * 20;
-    rg.fillStyle = mixHex('#123241', '#0a1e28', rr()); rg.beginPath(); rg.ellipse(x, y, w, h, 0, Math.PI, TAU); rg.fill();
-  }
-  for (const it of reefItems) {
-    const r = seeded(it.seed), x = it.x, y = bedY(x) + 3, col = coralCol(it), k = it.kind, z = it.size * (1 - 0.55 * Math.min(1, scarAt(x) * 1.3)); // trawled coral is broken off short
-    rg.fillStyle = col; rg.strokeStyle = col; rg.globalAlpha = 1;
-    if (k < 0.3) branch(rg, x, y, -Math.PI / 2 + (r() - 0.5) * 0.5, (12 + r() * 12) * z, 4, r);      // staghorn
-    else if (k < 0.45) {                                                                               // table coral
-      const w = (20 + r() * 18) * z, h = (16 + r() * 10) * z;
-      rg.lineWidth = 3 * z; rg.beginPath(); rg.moveTo(x, y); rg.lineTo(x, y - h); rg.stroke();
-      rg.beginPath(); rg.ellipse(x, y - h, w, 4.5 * z, 0, 0, TAU); rg.fill();
-      rg.fillStyle = mixHex(col, '#ffffff', 0.18); rg.beginPath(); rg.ellipse(x, y - h - 1.5 * z, w * 0.92, 2.2 * z, 0, Math.PI, TAU); rg.fill();
-    } else if (k < 0.62) {                                                                             // sea fan
-      const h = (28 + r() * 30) * z, w = (20 + r() * 20) * z;
-      rg.globalAlpha = 0.85; rg.lineWidth = 0.9;
-      for (let j = 0; j < 16; j++) { const a = Math.PI + (j / 15) * Math.PI; rg.beginPath(); rg.moveTo(x, y); rg.quadraticCurveTo(x + Math.cos(a) * w * 0.4, y - h * 0.5, x + Math.cos(a) * w, y + Math.sin(a) * h); rg.stroke(); }
-      rg.globalAlpha = 0.22; rg.beginPath(); rg.ellipse(x, y - h * 0.55, w * 0.95, h * 0.55, 0, 0, TAU); rg.fill();
-    } else if (k < 0.8) {                                                                              // brain coral
-      const w = (10 + r() * 12) * z;
-      rg.beginPath(); rg.ellipse(x, y, w, w * 0.72, 0, Math.PI, TAU); rg.fill();
-      rg.strokeStyle = mixHex(col, '#1e140e', 0.35); rg.lineWidth = 0.9;
-      for (let j = 1; j < 4; j++) { rg.beginPath(); rg.ellipse(x, y, w * j / 4, w * 0.72 * j / 4, 0, Math.PI, TAU); rg.stroke(); }
-    } else {                                                                                           // tube sponges
-      const n = 2 + ((r() * 3) | 0);
-      for (let j = 0; j < n; j++) {
-        const tx = x + (j - n / 2) * 6 * z, th = (14 + r() * 22) * z, tw = 3.2 * z;
-        rg.fillStyle = col; rg.beginPath(); rg.moveTo(tx - tw, y); rg.lineTo(tx - tw * 1.2, y - th); rg.lineTo(tx + tw * 1.2, y - th); rg.lineTo(tx + tw, y); rg.fill();
-        rg.fillStyle = 'rgba(4,14,20,.55)'; rg.beginPath(); rg.ellipse(tx, y - th, tw * 1.1, 1.6 * z, 0, 0, TAU); rg.fill();
-      }
-    }
-    // dead coral grows a fuzz of algae
-    const d = smooth(it.s * 0.5, it.s * 0.5 + 0.5, S.reef.dead);
-    if (d > 0.15) {
-      rg.globalAlpha = d * 0.7; rg.fillStyle = '#56603a';
-      for (let j = 0; j < 8; j++) rg.fillRect(x + (r() - 0.5) * 30 * z, y - r() * 30 * z, 2.5, 1.5);
-    }
-    rg.globalAlpha = 1;
-  }
-}
-function stepReefFilm(dt) { // (named apart from sim.js stepReef, which this file must not overwrite)
-  if (dt <= 0) return;
-  // pollution settling on the reef leaves a brown film (mean of the pollution cells over the shelf)
-  let sum = 0, n = 0;
-  for (let gy = Math.floor(700 / GC); gy < GROWS; gy++) for (let gx = 0; gx < Math.ceil(REEF_X / GC); gx++) { sum += S.poll[gy * GCOLS + gx]; n++; }
-  const dull = clamp01(sum / n * 4);
-  REEF.dull += (dull - REEF.dull) * Math.min(1, dt / 20);
-}
-function resetScene() { REEF.dull = 0; REEF.key = ''; SHIP.leaving = false; SHIP.x = SHIP.home; SHIP.a = 0; PLUMES.length = 0; }
-
-// swaying sea whips in front of the reef, drawn per frame so they move with the current
-const WHIPS = (() => { const r = seeded(19); return Array.from({ length: 16 }, () => ({ x: 20 + r() * 640, h: 26 + r() * 40, ph: r() * TAU, s: r(), col: CORAL[(r() * CORAL.length) | 0] })); })();
-
-function drawSeabed(t) {
-  const c = MOOD.cols;
-  // far ridge beyond the drop-off
-  ctx.fillStyle = mixHex(c.deep, c.mid, 0.35);
-  ctx.beginPath(); ctx.moveTo(0, WH); for (let i = 0; i < RIDGE.length; i++) ctx.lineTo(i * 20, RIDGE[i]); ctx.lineTo(WW, WH); ctx.fill();
-  // the shelf and slope
-  const gg = ctx.createLinearGradient(0, 760, 0, WH);
-  gg.addColorStop(0, mixHex('#2c4a50', c.deep, 0.35)); gg.addColorStop(0.5, '#0a1a22'); gg.addColorStop(1, '#03090d');
-  ctx.fillStyle = gg; ctx.beginPath(); ctx.moveTo(0, WH + 2);
-  for (let i = 0; i < BED.length; i++) ctx.lineTo(i * 10, BED[i]);
-  ctx.lineTo(WW, WH + 2); ctx.fill();
-  // a lit lip along the top of the shelf
-  ctx.strokeStyle = `rgba(150,200,200,${0.12 * (1 - MOOD.n)})`; ctx.lineWidth = 2; ctx.beginPath();
-  for (let i = 0; i < 60; i++) i ? ctx.lineTo(i * 10, BED[i] + 1) : ctx.moveTo(0, BED[0] + 1);
-  ctx.stroke();
-  // corals: rebuilt only when their health visibly changed
-  let scarKey = '', hypKey = ''; for (let c = 0; c < REEF_X / GC; c++) { scarKey += Math.round(S.scar[c] * 8); hypKey += Math.round(hypoAt((c + 0.5) * GC) * 6); }
-  const key = Math.round(S.reef.bleach * 24) + '|' + Math.round(S.reef.dead * 16) + '|' + Math.round(REEF.dull * 10) + '|' + scarKey + '|' + hypKey + '|' + Math.round(MOOD.n * 10) + '|' + Math.round(MOOD.green * 10) + '|' + Math.round(MOOD.pol * 10);
-  if (key !== REEF.key) { REEF.key = key; buildReef(); }
-  ctx.drawImage(reefCanvas, 0, REEF_Y0, REEF_X, REEF_H);
-  drawScars();
-  ctx.lineCap = 'round'; ctx.lineWidth = 1.6;
-  for (const w of WHIPS) {
-    if (scarAt(w.x) > 0.3) continue; // torn off by the trawl
-    const by = bedY(w.x) + 2, sw = Math.sin(t * 0.8 + w.ph) * 9, top = by - w.h;
-    ctx.strokeStyle = coralCol(w);
-    ctx.beginPath(); ctx.moveTo(w.x, by); ctx.quadraticCurveTo(w.x + sw * 0.3, (by + top) / 2, w.x + sw, top); ctx.stroke();
-  }
-  ctx.lineCap = 'butt';
-}
+function resetScene() { REEF.dull = 0; SHIP.leaving = false; SHIP.x = SHIP.home; SHIP.a = 0; PLUMES.length = 0; REEFPIC.show = REEFPIC.todo = null; paceAgain(); } // (the reef of the game before must not show in this one)
 
 // ---- bottom-trawl scars (sim.js S.scar): where a net was dragged over the shelf, the reef is smothered in silt and broken
 // to rubble, with the furrows of the otter boards running along it. Fades as the column heals.
@@ -233,22 +108,30 @@ function drawScars() {
 // the same nutrients welling back up toward the plankton. Both follow the nutrient loop (sim.js stepNutrients).
 const SNOW = Array.from({ length: 190 }, () => ({ x: Math.random() * WW, y: Math.random() * WH, v: 5 + Math.random() * 9, s: 0.8 + Math.random() * 1.3, ph: Math.random() * TAU }));
 const UPWELL = Array.from({ length: 70 }, () => ({ x: 1080 + Math.random() * 480, y: Math.random() * WH, v: 7 + Math.random() * 8, ph: Math.random() * TAU }));
+// soft specks instead of squares, each at its own distance: near ones bigger and fainter, out of focus
+const dotOf = col => {
+  const c = document.createElement('canvas'); c.width = c.height = 32;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  gr.addColorStop(0, rgbaH(col, 1)); gr.addColorStop(0.28, rgbaH(col, 0.75)); gr.addColorStop(0.55, rgbaH(col, 0.18)); gr.addColorStop(1, rgbaH(col, 0));
+  g.fillStyle = gr; g.fillRect(0, 0, 32, 32); return c;
+};
+const DOTS = { plank: dotOf('#b8f2b0'), bloom: dotOf('#d2e66a'), snow: dotOf('#dcecf0'), up: dotOf('#aae6c8'), spark: dotOf('#6ff0dc') };
+const hash = v => { const s = Math.sin(v * 127.1) * 43758.5453; return s - Math.floor(s); };
+const speck = (g, dot, x, y, r) => g.drawImage(dot, x - r, y - r, 2 * r, 2 * r);
 function drawSnow(t) {
   const det = S.detritus / (NUT_U0 * NUT_SINK), up = S.upwell / NUT_U0;
   const nu = Math.round(UPWELL.length * Math.max(0, Math.min(1, up * 0.8)));
-  ctx.fillStyle = 'rgba(170,230,200,.32)';
   for (let i = 0; i < nu; i++) { // rising from the deep along the slope, fading as it nears the surface
     const u = UPWELL[i], y = WH - ((WH - u.y + t * u.v) % WH), x = u.x + Math.sin(t * 0.4 + u.ph) * 10 + (WH - y) * 0.08;
-    ctx.globalAlpha = Math.min(1, y / 300); ctx.fillRect(x, y, 1.6, 1.6);
+    ctx.globalAlpha = 0.5 * Math.min(1, y / 300); speck(ctx, DOTS.up, x, y, 2);
   }
-  ctx.globalAlpha = 1;
   const n = Math.round(SNOW.length * Math.max(0.2, Math.min(1, det * 0.8)));
-  ctx.fillStyle = 'rgba(214,228,232,.4)';
   for (let i = 0; i < n; i++) {
     const s = SNOW[i], y = (s.y + t * s.v) % WH, x = s.x + Math.sin(t * 0.3 + s.ph) * 6;
     if (y > bedY(x)) continue;
-    ctx.fillRect(x, y, s.s, s.s);
+    const z = hash(i); ctx.globalAlpha = 0.42 - 0.33 * z; speck(ctx, DOTS.snow, x, y, 1.2 + z * z * 6);
   }
+  ctx.globalAlpha = 1;
 }
 
 // ---- darkness: a small canvas, thicker with depth and at night, with a soft hole cut by every light source.
@@ -262,12 +145,23 @@ const HOLE = (() => {
   gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(0.45, 'rgba(0,0,0,.6)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
   g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return c;
 })();
-const DARK_DAY = [[0, 0], [0.3, 0.05], [0.55, 0.16], [0.8, 0.3], [1, 0.42]];      // share of the column, alpha
-const DARK_NIGHT = [[0, 0.34], [0.3, 0.4], [0.55, 0.48], [0.8, 0.56], [1, 0.64]]; // moonlight still reaches down
+const DARK_AT = [0, 0.3, 0.55, 0.8, 1]; // share of the column
+const DARKNESS = { plain: { day: [0, 0.05, 0.16, 0.3, 0.42], night: [0.34, 0.4, 0.48, 0.56, 0.64] }, // alpha; moonlight still reaches down
+  water: { day: [0, 0.02, 0.06, 0.12, 0.18], night: [0.10, 0.16, 0.24, 0.32, 0.40] } }; // the shader's water darkens with depth by itself: this is for the animals in it
+// At night an animal is a dark shape, and has colour only where something shines on it: moonlight just under the surface, jellyfish, a trawler's
+// lamps. (Laid over the animals only, before the darkness of the water itself; it borrows that canvas.)
+function nightShade() {
+  dg.globalCompositeOperation = 'source-over'; dg.globalAlpha = 1; dg.clearRect(0, 0, DW, DH);
+  const g = dg.createLinearGradient(0, 0, 0, DH); g.addColorStop(0, `rgba(3,16,32,${(0.34 * MOOD.n).toFixed(3)})`); g.addColorStop(0.35, `rgba(3,14,29,${(0.54 * MOOD.n).toFixed(3)})`); g.addColorStop(1, `rgba(2,10,22,${(0.58 * MOOD.n).toFixed(3)})`);
+  dg.fillStyle = g; dg.fillRect(0, 0, DW, DH); dg.globalCompositeOperation = 'destination-out';
+  for (const L of sceneLights()) { const r = L.r > 100 ? L.r * 1.15 : 105; dg.globalAlpha = L.r > 100 ? Math.min(1, L.s * 1.6) : 0.85; dg.drawImage(HOLE, (L.x - r) * DS, (L.y - r) * DS, 2 * r * DS, 2 * r * DS); }
+  dg.globalAlpha = 1; dg.globalCompositeOperation = 'source-over';
+  return darkCanvas;
+}
 function drawDark(lights) {
   dg.globalCompositeOperation = 'source-over'; dg.globalAlpha = 1; dg.clearRect(0, 0, DW, DH);
-  const g = dg.createLinearGradient(0, 0, 0, DH), n = MOOD.n;
-  DARK_DAY.forEach(([y, a0], i) => g.addColorStop(y, `rgba(1,6,12,${(a0 + (DARK_NIGHT[i][1] - a0) * n).toFixed(3)})`));
+  const g = dg.createLinearGradient(0, 0, 0, DH), n = MOOD.n, { day, night } = WATER.on ? DARKNESS.water : DARKNESS.plain;
+  DARK_AT.forEach((y, i) => g.addColorStop(y, `rgba(1,6,12,${(day[i] + (night[i] - day[i]) * n).toFixed(3)})`));
   dg.fillStyle = g; dg.fillRect(0, 0, DW, DH);
   dg.globalCompositeOperation = 'destination-out';
   for (const L of lights) {
@@ -276,7 +170,8 @@ function drawDark(lights) {
   }
   dg.globalAlpha = 1; dg.globalCompositeOperation = 'source-over';
   ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(darkCanvas, 0, 0, WW, WH);
+  drawSpread(darkCanvas, WW, WH);
+  if (WATER.on && -oy / scale < WH) layPlate(ctx, 2, 'lighter'); // lit haze between the animals and the glass
 }
 
 // ---- glows on top of the darkness: jellyfish, and at night the plankton
@@ -291,28 +186,24 @@ function sceneLights() {
 }
 function drawGlows(t) {
   const n = MOOD.n;
-  ctx.save(); ctx.globalCompositeOperation = 'lighter';
-  for (const a of S.agents) {
+  ctx.save(); ctx.globalCompositeOperation = 'screen';
+  for (const a of S.agents) { // jellyfish: a faint halo by day, a wide soft light at night and in the dark water
     if (a.dead || a.t !== IDX.jelly) continue;
-    const dep = clamp01((a.y - 200) / 600);
-    ctx.globalAlpha = 0.3 + 0.45 * Math.max(dep, n);
-    ctx.drawImage(glow(SPECIES[a.t].color), a.x - 30 * RS, a.y - 30 * RS, 60 * RS, 60 * RS);
+    const dep = clamp01((a.y - 200) / 600), R = (26 + 34 * hash(a.phase + 5)) * (1.1 + 0.9 * n) * 1.7;
+    ctx.globalAlpha = (0.13 + 0.13 * Math.max(dep * 0.7, n)) * (0.85 + 0.15 * Math.sin(t * 1.3 + a.phase));
+    ctx.drawImage(glow(SPECIES[a.t].color), a.x - R, a.y - R, 2 * R, 2 * R);
   }
   // a trawler's deck floods at night: a soft, warm cone down into the water under its working deck, wavering with the swell
   if (n > 0.15) for (const tr of S.trawlers.concat(SAILING)) {
     const x = tr.x + 195, sway = Math.sin(t * 0.9 + tr.y) * 14;
-    ctx.globalAlpha = 0.4 * n * (0.92 + 0.08 * Math.sin(t * 2.7));
-    ctx.drawImage(glow('#ffd896'), x - 150 + sway * 0.3, -230, 300, 560);
+    ctx.globalAlpha = 0.5 * n * (0.92 + 0.08 * Math.sin(t * 2.7));
+    ctx.drawImage(glow('#ffd896'), x - 190 + sway * 0.3, -260, 380, 680);
     ctx.globalAlpha = 0.24 * n; ctx.drawImage(glow('#fff0d0'), x - 70 + sway, -60, 140, 200);
   }
-  // dinoflagellates: at night some of the plankton sparkles, brighter where it is stirred up by animals swimming
-  if (n > 0.15) {
-    ctx.fillStyle = '#7ff0d8';
-    for (const a of S.agents) {
-      if (a.dead || a.t !== PLANKTON || a.phase > 2.2) continue;
-      const tw = 0.5 + 0.5 * Math.sin(t * 2.3 + a.phase * 9);
-      ctx.globalAlpha = n * 0.45 * tw; ctx.fillRect(a.x - 1, a.y - 1, 2.2, 2.2);
-    }
+  // dinoflagellates: at night some of the plankton sparkles
+  if (n > 0.15) for (const a of S.agents) {
+    if (a.dead || a.t !== PLANKTON || a.phase > 2.6) continue;
+    ctx.globalAlpha = n * 0.7 * (0.5 + 0.5 * Math.sin(t * 2.3 + a.phase * 9)); speck(ctx, DOTS.spark, a.x, a.y, 4.5);
   }
   ctx.restore();
 }
@@ -323,6 +214,7 @@ const STARS = (() => { const r = seeded(11); return Array.from({ length: 80 }, (
 const surfY = (x, t) => Math.sin(x * 0.02 + t * 1.4) * 1.5 + Math.sin(x * 0.007 - t * 0.6) * 1.1;
 
 function drawSky(t) {
+  if (WATER.on) { drawSkyPlate(t); return; }
   const { n, warm, pol } = MOOD, p = dayPhase(t);
   let hi = mixHex('#5f9fc0', '#a99f86', warm * 0.35 + pol * 0.35), lo = mixHex('#cfe4e8', '#e4d0a8', warm * 0.45 + pol * 0.3);
   const dusk = Math.min(n, 1 - n) * 2; // 1 at the middle of dusk and dawn
@@ -354,21 +246,47 @@ function drawSky(t) {
     ctx.beginPath(); ctx.ellipse(x, c.y, c.w * 0.5, 6, 0, 0, TAU); ctx.ellipse(x + c.w * 0.18, c.y - 4, c.w * 0.26, 6, 0, 0, TAU); ctx.fill();
   }
   ctx.globalAlpha = 1;
-  if (pol > 0.05) { // smog along the horizon
-    const sg = ctx.createLinearGradient(0, -24, 0, 0);
-    sg.addColorStop(0, 'rgba(120,100,70,0)'); sg.addColorStop(1, `rgba(120,100,70,${0.5 * pol})`);
-    ctx.fillStyle = sg; ctx.fillRect(0, -24, WW, 24);
-  }
+  drawSmog(0, WW);
   drawHorizon(t, lo);
   // the waterline
   ctx.strokeStyle = `rgba(225,245,250,${0.5 - 0.3 * n})`; ctx.lineWidth = 1.4; ctx.beginPath();
   for (let x = 0; x <= WW; x += 20) x ? ctx.lineTo(x, surfY(x, t)) : ctx.moveTo(0, surfY(0, t));
   ctx.stroke();
-  if (pol > 0.15) { // oil sheen
-    const og = ctx.createLinearGradient(0, 0, WW, 0);
-    ['#7a5cff', '#3fd6a0', '#f0c050', '#ff6fa0', '#5fb0ff', '#c0f060'].forEach((c, i, arr) => og.addColorStop(i / (arr.length - 1), rgbaH(c, (0.45 * pol).toFixed(3))));
-    ctx.fillStyle = og; ctx.fillRect(0, 1, WW, 3);
+  drawSheen(0, WW);
+}
+function drawSmog(x0, x1) { // along the horizon, when the water is fouled
+  if (MOOD.pol <= 0.05) return;
+  const sg = ctx.createLinearGradient(0, -24, 0, 0);
+  sg.addColorStop(0, 'rgba(120,100,70,0)'); sg.addColorStop(1, `rgba(120,100,70,${0.5 * MOOD.pol})`);
+  ctx.fillStyle = sg; ctx.fillRect(x0, -24, x1 - x0, 24);
+}
+function drawSheen(x0, x1) { // oil on the water
+  if (MOOD.pol <= 0.15) return;
+  const og = ctx.createLinearGradient(x0, 0, x1, 0);
+  ['#7a5cff', '#3fd6a0', '#f0c050', '#ff6fa0', '#5fb0ff', '#c0f060'].forEach((c, i, arr) => og.addColorStop(i / (arr.length - 1), rgbaH(c, (0.45 * MOOD.pol).toFixed(3))));
+  ctx.fillStyle = og; ctx.fillRect(x0, 1, x1 - x0, 3);
+}
+// the shader's sky once more, over whatever came up to the surface, then what hangs in it and the waterline
+function drawSkyPlate(t) {
+  const n = MOOD.n, p = dayPhase(t), x0 = viewL(), x1 = viewR();
+  const line = () => { for (let x = x0; x < x1 + 12; x += 12) ctx.lineTo(x, surfY(x, t)); };
+  ctx.save(); ctx.beginPath(); ctx.moveTo(x1 + 12, -SKY); ctx.lineTo(x0, -SKY); line(); ctx.closePath(); ctx.clip();
+  layPlate(ctx, 0, 'source-over', 1, true);
+  if (n > 0.05) for (const s of STARS) { ctx.globalAlpha = s.a * n * 0.9; speck(ctx, DOTS.snow, s.x, s.y, 1.8); }
+  ctx.globalAlpha = 1;
+  if (p < 0.68) { // sun by day, moon by night, each crossing the sky
+    const f = p / 0.68; ctx.fillStyle = '#fffaf0'; ctx.beginPath(); ctx.arc(80 + f * (WW - 160), -10 - Math.sin(f * Math.PI) * (SKY - 26), 7, 0, TAU); ctx.fill();
   }
+  if (p > 0.62) {
+    const f = (p - 0.62) / 0.38, mx = 80 + f * (WW - 160), my = -12 - Math.sin(f * Math.PI) * (SKY - 28);
+    ctx.globalAlpha = smooth(0.62, 0.7, p) * (1 - smooth(0.96, 1, p)); ctx.drawImage(glow('#cfe0ff'), mx - 44, my - 44, 88, 88);
+    ctx.fillStyle = '#f2f3e8'; ctx.beginPath(); ctx.arc(mx, my, 6.5, 0, TAU); ctx.fill();
+  }
+  ctx.globalAlpha = 1; drawSmog(x0, x1);
+  ctx.restore();
+  drawHorizon(t, mixHex(mixHex('#cfe4e8', '#e4d0a8', MOOD.warm * 0.45 + MOOD.pol * 0.3), '#0c1d31', n * 0.92));
+  for (const [w, a] of [[5, 0.16], [1.6, 0.75]]) { ctx.strokeStyle = `rgba(235,252,250,${a * (1 - 0.6 * n) * (1 - 0.5 * MOOD.pol)})`; ctx.lineWidth = w; ctx.beginPath(); line(); ctx.stroke(); }
+  drawSheen(x0, x1);
 }
 
 // distant boats on the horizon, and in the scored run the cargo ship that waits in port for its ballast decision
@@ -386,12 +304,12 @@ function drawHorizon(t, haze) {
   const n = MOOD.n;
   drawFarBoats(ctx, t, n, haze);
   if (SHIP.a > 0.01 || SHIP.leaving) { // container ship waiting in port for its ballast decision
-    const x = SHIP.x;
-    ctx.save(); ctx.globalAlpha = SHIP.leaving ? 1 : SHIP.a;
+    const x = SHIP.x, a = SHIP.leaving ? 1 - smooth(WW + 10, WW + 130, x) : SHIP.a; // it sails out of sight
+    ctx.save(); ctx.globalAlpha = a;
     ctx.translate(x, surfY(x, t) + 0.5); ctx.scale(0.85, 0.85);
     drawContainerShip(ctx, t, n, haze, SHIP.leaving);
     ctx.restore();
-    ctx.save(); ctx.globalAlpha = SHIP.leaving ? 1 : SHIP.a; waterLight(ctx, t, x, 110, n, 0.7); ctx.restore();
+    ctx.save(); ctx.globalAlpha = a; waterLight(ctx, t, x, 110, n, 0.7); ctx.restore();
   }
 }
 // ballast water: a murky stream that pours down from the surface where the ship flushed its tanks
@@ -407,15 +325,16 @@ function drawPlumes(t) {
 }
 
 // trawler above the waterline: hull, wheelhouse, the A-frame at the stern that tows the warps, a mast with lights
-function drawTrawlerDecks(t) {
+function drawTrawlerDecks(t) { for (const tr of S.trawlers.concat(SAILING)) faded(trawlerIn(tr), () => drawTrawlerDeck(tr, t)); }
+function drawTrawlerDeck(tr, t) {
   const n = MOOD.n;
-  for (const tr of S.trawlers.concat(SAILING)) {
+  {
     const bx = tr.x + 230, by = surfY(bx, t);
     // the warps above the waterline, from the gantry block down (render.js draws the same curves under water)
-    ctx.save(); ctx.beginPath(); ctx.rect(0, -SKY, WW, SKY); ctx.clip();
+    ctx.save(); ctx.beginPath(); ctx.rect(viewL(), -SKY, viewR() - viewL(), SKY); ctx.clip();
     ctx.strokeStyle = 'rgba(16,24,30,.85)'; ctx.lineWidth = 1.6;
     const ns = netShape(tr); // render.js: the net lifts over a protected area
-    for (const y of [ns.cy - ns.band, ns.cy + ns.band]) { ctx.beginPath(); ctx.moveTo(bx + WARP_FROM.x, WARP_FROM.y); ctx.quadraticCurveTo(bx + WARP_FROM.x, y * 0.55, tr.x + 5, y); ctx.stroke(); }
+    for (const up of [true, false]) { const b = boardAt(tr, ns, up); ctx.beginPath(); ctx.moveTo(bx + WARP_FROM.x, WARP_FROM.y); ctx.quadraticCurveTo(bx + WARP_FROM.x, b.y * 0.55, b.x, b.y); ctx.stroke(); }
     ctx.restore();
     waterLight(ctx, t, bx - 30, 190, n);
     ctx.save(); ctx.translate(bx, by); ctx.rotate(Math.sin(t * 0.9 + tr.y) * 0.02);
@@ -427,9 +346,18 @@ function drawTrawlerDecks(t) {
 // ---- depth ruler down the left edge
 // Where the window is wider than the world, the ocean's left and right ends fade into the page, so the side bands read as
 // a dark surround rather than a hard cut. (Running every layer out to the window edge would touch most draw functions.)
+// With the shader the water goes on to the window's edge; far out beside the world, where nothing swims, it only darkens a little.
 const EDGE = 40;
 function drawEdges() {
   if (ox < 4) return;
+  if (WATER.on) {
+    const w = Math.min(700, ox / scale), a = 0.6 * w / 700;
+    if (w > 60) for (const [x, d] of [[0, -1], [WW, 1]]) {
+      const g = ctx.createLinearGradient(x, 0, x + d * w, 0); g.addColorStop(0, 'rgba(2,7,13,0)'); g.addColorStop(1, `rgba(2,7,13,${a.toFixed(3)})`);
+      ctx.fillStyle = g; ctx.fillRect(d < 0 ? -ox / scale : WW, -SKY, ox / scale, SKY + DEEP_BOTTOM + 600);
+    }
+    return;
+  }
   for (const [x0, x1] of [[0, EDGE], [WW, WW - EDGE]]) {
     const g = ctx.createLinearGradient(x0, 0, x1, 0); g.addColorStop(0, 'rgba(2,7,13,1)'); g.addColorStop(1, 'rgba(2,7,13,0)');
     ctx.fillStyle = g; ctx.fillRect(Math.min(x0, x1), -SKY, EDGE, SKY + DEEP_BOTTOM + 600);
@@ -437,10 +365,10 @@ function drawEdges() {
 }
 function drawRuler() {
   const fs = Math.max(11, 9.5 / scale);
-  ctx.save(); if (panMode) ctx.translate(cam.x, 0); // pan mode: the ruler stays at the left of the screen
+  ctx.save(); ctx.translate(panMode ? cam.x : viewL(), 0); // the ruler stands at the left of the screen, also where the water goes on beside the world
   ctx.font = `600 ${fs}px ui-sans-serif, system-ui, sans-serif`; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
   ctx.lineJoin = 'round'; ctx.lineWidth = 3 / scale; ctx.strokeStyle = 'rgba(2,7,13,.55)'; // a dark rim keeps them readable on light water
-  const under = y => oy + y * scale > innerHeight - barH; // a label behind the toolbar would peek out beside it
+  const under = y => oy + y * scale > innerHeight - barH || oy + y * scale < titleB + 6; // a label behind the toolbar or the title would peek out beside it
   const text = (s, x, y, a) => { ctx.strokeText(s, x, y); ctx.fillStyle = `rgba(214,234,240,${a})`; ctx.fillText(s, x, y); };
   const tick = (y, label) => { if (under(y)) return; ctx.fillStyle = 'rgba(214,234,240,.5)'; ctx.fillRect(0, y, 12, 1.5); text(label, 16, y, 0.85); };
   for (let m = 10; m <= 40; m += 10) tick(m / DEPTH_M * WH, m + ' m'); // 50 m would sit on the reef shelf

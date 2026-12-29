@@ -12,19 +12,22 @@ const STARS_B = (() => { const r = seeded(43); return Array.from({ length: 14 },
 const VENT = { x: 1390 };
 function drawDeepWater(t) {
   if (!deepVisible()) return;
-  const g = ctx.createLinearGradient(0, DEEP_TOP, 0, DEEP_BOTTOM);
-  g.addColorStop(0, MOOD.cols.deep); g.addColorStop(0.18, '#020b14'); g.addColorStop(1, '#010306');
-  ctx.fillStyle = g; ctx.fillRect(0, DEEP_TOP, WW, DEEP_BOTTOM - DEEP_TOP + 600);
+  const xl = viewL(), xr = viewR();
+  if (!WATER.on) { // (the shader's water goes on down by itself)
+    const g = ctx.createLinearGradient(0, DEEP_TOP, 0, DEEP_BOTTOM);
+    g.addColorStop(0, MOOD.cols.deep); g.addColorStop(0.18, '#020b14'); g.addColorStop(1, '#010306');
+    ctx.fillStyle = g; ctx.fillRect(0, DEEP_TOP, WW, DEEP_BOTTOM - DEEP_TOP + 600);
+  }
   // the slope the reef shelf stands on, falling away behind the open water
-  ctx.fillStyle = '#04111a'; ctx.beginPath(); ctx.moveTo(0, DEEP_TOP - 130);
+  ctx.fillStyle = '#04111a'; ctx.beginPath(); ctx.moveTo(xl, DEEP_TOP - 130);
   for (const [x, y] of SLOPE) ctx.lineTo(x, y);
-  ctx.lineTo(0, FLOOR_Y + 40); ctx.closePath(); ctx.fill();
+  ctx.lineTo(xl, FLOOR_Y + 40); ctx.closePath(); ctx.fill();
   // the abyssal plain: soft sediment, manganese nodules, sea cucumbers, brittle stars
   const fg = ctx.createLinearGradient(0, FLOOR_Y - 20, 0, DEEP_BOTTOM);
   fg.addColorStop(0, '#2a2620'); fg.addColorStop(1, '#0b0a08');
-  ctx.fillStyle = fg; ctx.beginPath(); ctx.moveTo(0, DEEP_BOTTOM + 600);
-  for (let x = 0; x <= WW; x += 20) ctx.lineTo(x, floorY(x));
-  ctx.lineTo(WW, DEEP_BOTTOM + 600); ctx.fill();
+  ctx.fillStyle = fg; ctx.beginPath(); ctx.moveTo(xl, DEEP_BOTTOM + 600);
+  for (let x = xl; x < xr + 20; x += 20) ctx.lineTo(x, floorY(x));
+  ctx.lineTo(xr + 20, DEEP_BOTTOM + 600); ctx.fill();
   ctx.fillStyle = '#16130f'; for (const n of NODULES) { ctx.beginPath(); ctx.ellipse(n.x, floorY(n.x) + 3, n.r * 1.4, n.r, 0, Math.PI, 6.283); ctx.fill(); }
   for (const c of CUKES) { // sea cucumbers: translucent pink, inching along
     const x = c.x + Math.sin(t * 0.05 + c.ph) * 20, y = floorY(x) - 2;
@@ -122,7 +125,7 @@ function whaleBody() { // the outline, nose to the right, used for the living wh
   ctx.lineTo(110, 8); ctx.quadraticCurveTo(104, 18, 84, 18); ctx.quadraticCurveTo(10, 24, -60, 14); ctx.quadraticCurveTo(-120, 8, -152, 2); ctx.closePath();
 }
 function drawSkeleton(x, y, dir, a) { // spine, ribs and skull; it stays long after the flesh is gone
-  ctx.save(); ctx.translate(x, y); ctx.scale(dir, 1); ctx.globalAlpha = a;
+  ctx.save(); ctx.translate(x, y); ctx.scale(dir, 1); ctx.globalAlpha *= a;
   ctx.strokeStyle = '#ded6c4'; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(-150, 0); ctx.quadraticCurveTo(-20, -12, 70, -6); ctx.stroke();
   for (let i = -8; i <= 4; i++) { ctx.beginPath(); ctx.moveTo(i * 12, -8 + Math.abs(i) * 0.3); ctx.quadraticCurveTo(i * 12 + 6, -28, i * 12 + 12, -2); ctx.stroke(); }
@@ -131,7 +134,9 @@ function drawSkeleton(x, y, dir, a) { // spine, ribs and skull; it stays long af
   ctx.restore();
 }
 // the sperm whale: a huge square head, a narrow lower jaw, a wrinkled body, a low hump, broad flukes
-function drawSpermWhale(w, t) {
+// it comes and goes just beside the ocean, where on a wide window there is still water to be seen: there it fades
+function drawSpermWhale(w, t) { faded(1 - smooth(40, 200, Math.max(-w.x, w.x - WW)), () => drawWhale(w, t)); }
+function drawWhale(w, t) {
   const dead = w.phase === 'dead', f = w.dir;
   const pitch = dead ? 0.15 : Math.max(-0.9, Math.min(0.9, Math.atan2(w.vy, Math.abs(w.vx) + 1)));
   ctx.save(); ctx.translate(w.x, w.y); ctx.scale(f, 1); ctx.rotate(pitch); if (dead) ctx.scale(1, -1); // belly up as it sinks
@@ -170,13 +175,18 @@ function drawFallsAndBones(t) {
     ctx.restore();
   }
 }
+const intoDeep = () => clamp01(((innerHeight - (shooting ? 0 : barH) - oy) / scale - DEEP_TOP) / 140);
 function drawDeep(t) {
   if (!deepVisible()) { if (D.whale && D.whale.y < DEEP_TOP + 100) drawSpermWhale(D.whale, t); return; }
   drawFallsAndBones(t);
-  for (const a of D.agents) {
+  // its animals come in as the view goes down: from above, only a tentacle would show along the lower edge
+  const into = intoDeep();
+  if (into > 0) for (const a of D.agents) {
+    ctx.globalAlpha = into;
     if (a.k === 'lantern') drawLantern(a); else if (a.k === 'angler') drawAngler(a, t); else if (a.k === 'squid') drawSquid(a, t);
     else if (a.k === 'hagfish') drawHagfish(a, t); else drawCrab(a, t);
   }
+  ctx.globalAlpha = 1;
   if (D.whale) drawSpermWhale(D.whale, t);
 }
 
@@ -187,7 +197,7 @@ const ddg = deepDark.getContext('2d'), DDS = DDW / WW;
 function drawDeepDark(t) {
   if (!deepVisible()) return;
   ddg.globalCompositeOperation = 'source-over'; ddg.globalAlpha = 1; ddg.clearRect(0, 0, DDW, DDH);
-  const g = ddg.createLinearGradient(0, 0, 0, DDH), top = 0.42 + (0.64 - 0.42) * MOOD.n;
+  const g = ddg.createLinearGradient(0, 0, 0, DDH), { day, night } = WATER.on ? DARKNESS.water : DARKNESS.plain, top = day[4] + (night[4] - day[4]) * MOOD.n; // on from the darkness above it
   g.addColorStop(0, `rgba(1,6,12,${top.toFixed(3)})`); g.addColorStop(0.2, 'rgba(1,5,10,.86)'); g.addColorStop(0.45, 'rgba(0,3,6,.92)'); g.addColorStop(1, 'rgba(0,2,4,.93)');
   ddg.fillStyle = g; ddg.fillRect(0, 0, DDW, DDH);
   ddg.globalCompositeOperation = 'destination-out';
@@ -197,25 +207,26 @@ function drawDeepDark(t) {
   for (const a of D.agents) if (a.k === 'angler') { const p = lurePos(a, t); hole(p.x, p.y, 55, 0.6); }
   ddg.globalAlpha = 1; ddg.globalCompositeOperation = 'source-over';
   ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(deepDark, 0, DEEP_TOP, WW, DDH / DDS);
-  ctx.fillStyle = 'rgba(0,2,4,.93)'; ctx.fillRect(0, DEEP_TOP + DDH / DDS, WW, 600); // below the floor line
+  drawSpread(deepDark, WW, DDH / DDS, DEEP_TOP);
+  const xl = viewL(); ctx.fillStyle = 'rgba(0,2,4,.93)'; ctx.fillRect(xl, DEEP_TOP + DDH / DDS, viewR() - xl, 600); // below the floor line
 }
 function drawDeepGlows(t) {
   if (!deepVisible()) return;
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  const into = intoDeep();
   ctx.globalAlpha = 0.6; ctx.drawImage(glow('#ff8a4c'), VENT.x - 70, floorY(VENT.x) - 110, 140, 140); // the vent's heat
   for (const a of D.agents) {
     if (a.k === 'lantern') { // photophores that draw the fish: a row along the curve of the belly, a bright one at the eye,
       // a small one at the tail; blinking now and then. A straight row of dots read as a dash, not an animal.
       const f = a.face || 1, on = Math.sin(t * 0.7 + a.ph * 5) > -0.85 ? 1 : 0.2;
-      ctx.globalAlpha = 0.35 * on; ctx.drawImage(glow('#5fd0ff'), a.x - 11, a.y - 7, 22, 15);
-      ctx.globalAlpha = 0.9 * on; ctx.fillStyle = '#8fe8ff'; ctx.beginPath();
+      ctx.globalAlpha = 0.35 * on * into; ctx.drawImage(glow('#5fd0ff'), a.x - 11, a.y - 7, 22, 15);
+      ctx.globalAlpha = 0.9 * on * into; ctx.fillStyle = '#8fe8ff'; ctx.beginPath();
       for (const [px, py] of LANTERN_DOTS) { const x = a.x + px * f, y = a.y + py; ctx.moveTo(x + 0.85, y); ctx.arc(x, y, 0.85, 0, 6.283); }
       ctx.fill();
       ctx.fillStyle = '#d4f8ff'; ctx.beginPath(); ctx.arc(a.x + 6.4 * f, a.y - 0.8, 1.2, 0, 6.283); ctx.fill(); // by the eye
     } else if (a.k === 'angler') {
       const p = lurePos(a, t), pulse = 0.75 + 0.25 * Math.sin(t * 2.2 + a.ph);
-      ctx.globalAlpha = pulse; ctx.drawImage(glow('#9fffe0'), p.x - 22, p.y - 22, 44, 44);
+      ctx.globalAlpha = pulse * into; ctx.drawImage(glow('#9fffe0'), p.x - 22, p.y - 22, 44, 44);
       ctx.fillStyle = '#eafff8'; ctx.beginPath(); ctx.arc(p.x, p.y, 2, 0, 6.283); ctx.fill();
     }
   }

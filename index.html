@@ -33,8 +33,8 @@
   .row { display: flex; align-items: center; gap: 8px; padding: 1px 0; }
   .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
   .row .n { margin-left: auto; font-variant-numeric: tabular-nums; }
-  .row.extinct { opacity: .45; }
-  .row.extinct .n::after { content: " ✕"; color: var(--danger); }
+  .row.extinct .dot, .row.extinct .spark { opacity: .35; }
+  .row.extinct .n::after { content: " ✕"; color: #ff8aa3; font-weight: 700; }
   .row .nm { white-space: nowrap; }
   .row .spark { flex: 1 1 0; min-width: 0; height: 14px; margin-left: 4px; } /* shrinks away before a count is pushed out */
   .row .n { min-width: 3ch; text-align: right; }
@@ -311,17 +311,20 @@
   <div class="card" id="endCard"></div>
 </div>
 
-<script src="sim.js"></script>
-<script src="deep.js"></script>
-<script src="sprites.js"></script>
-<script src="scene.js"></script>
-<script src="boats.js"></script>
-<script src="deepview.js"></script>
-<script src="render.js"></script>
-<script src="timelapse.js"></script>
-<script src="coach.js"></script>
-<script src="audio.js"></script>
-<script src="ui.js"></script>
-<script src="generations.js"></script>
+<script src="sim.js?v=deac9a4c"></script>
+<script src="deep.js?v=deac9a4c"></script>
+<script src="sprites.js?v=deac9a4c"></script>
+<script src="scene.js?v=deac9a4c"></script>
+<script src="reef.js?v=deac9a4c"></script>
+<script src="nets.js?v=deac9a4c"></script>
+<script src="water.js?v=deac9a4c"></script>
+<script src="boats.js?v=deac9a4c"></script>
+<script src="deepview.js?v=deac9a4c"></script>
+<script src="render.js?v=deac9a4c"></script>
+<script src="timelapse.js?v=deac9a4c"></script>
+<script src="coach.js?v=deac9a4c"></script>
+<script src="audio.js?v=deac9a4c"></script>
+<script src="ui.js?v=deac9a4c"></script>
+<script src="generations.js?v=deac9a4c"></script>
 </body>
 </html>
