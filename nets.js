@@ -165,7 +165,8 @@ function drawGhostMesh(sh, W, H, t, a, whole = true) {
   // the rope along its edge, and loose ends
   ctx.lineCap = 'round'; edge(); ctx.strokeStyle = `rgba(196,182,130,${0.75 * a})`; ctx.lineWidth = 1.7; ctx.stroke();
   ctx.lineWidth = 1.1; ctx.beginPath();
-  for (let i = 0; i < 4; i++) { const p = rim[(i * 3 + 2) % 14], s = Math.sin(t * 0.9 + i * 2) * 5; ctx.moveTo(p.x, p.y); ctx.bezierCurveTo(p.x * 1.15 + s * 0.4, p.y + 8, p.x * 1.2 - s * 0.6, p.y + 17, p.x * 1.18 + s, p.y + 27); }
+  for (let i = 0; i < 4; i++) { const n = (i * 3 + 2) % 14, q = rim[n], u = rim[(n + 13) % 14], v = rim[(n + 1) % 14], p = { x: q.x * 0.75 + (u.x + v.x) / 8, y: q.y * 0.75 + (u.y + v.y) / 8 }, // tied to the rope, not to the corner it cuts
+    s = Math.sin(t * 0.9 + i * 2) * 5; ctx.moveTo(p.x, p.y); ctx.bezierCurveTo(p.x * 1.15 + s * 0.4, p.y + 8, p.x * 1.2 - s * 0.6, p.y + 17, p.x * 1.18 + s, p.y + 27); }
   ctx.stroke(); ctx.lineCap = 'butt';
   for (const f of sh.floats) { // on the rope, along its top
     const i = Math.floor(f), p = rim[i % 14], q = rim[(i + 1) % 14], e = rim[(i + 13) % 14], k = f - i, u = [(e.x + p.x) / 2, (e.y + p.y) / 2], v = [(p.x + q.x) / 2, (p.y + q.y) / 2];

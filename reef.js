@@ -111,9 +111,14 @@ function drawCoral(g, it) {
       g.fillStyle = lit(c, 0.45); g.beginPath(); g.ellipse(tx + le, y - th, tw * 1.2, 2.3 * z, 0, 0, TAU); g.fill();
       g.fillStyle = dim(c, 0.85); g.beginPath(); g.ellipse(tx + le, y - th + 0.3, tw * 0.82, 1.4 * z, 0, 0, TAU); g.fill();
     }
-  } else { // soft coral: a tree of small puffs
-    const n = 34, w = 17 * z, hh = 34 * z; g.strokeStyle = dim(c, 0.35); g.lineWidth = 5 * z; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - hh * 0.5); g.stroke();
-    for (let j = 0; j < n; j++) { const a = r() * TAU, q = Math.sqrt(r()), px = x + Math.cos(a) * w * q, py = y - hh * 0.72 + Math.sin(a) * hh * 0.42 * q, up = clamp01((y - hh * 0.3 - py) / (hh * 0.8)); g.fillStyle = mixHex(dim(c, 0.4), lit(c, 0.4), up); g.beginPath(); g.arc(px, py, (2 + r() * 2.2) * z, 0, TAU); g.fill(); }
+  } else { // soft coral: a bush of branches, each ending in small tufts
+    const w = 17 * z, hh = 34 * z; g.strokeStyle = dim(c, 0.45); g.lineWidth = 4.6 * z; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - hh * 0.45); g.stroke();
+    const tips = Array.from({ length: 17 }, () => { const a = r() * TAU, q = Math.sqrt(r()); return [x + Math.cos(a) * w * q, y - hh * 0.74 + Math.sin(a) * hh * 0.4 * q]; }).sort((p, q) => q[1] - p[1]); // the lower ones behind
+    g.lineWidth = 1.7 * z; g.beginPath(); for (const [px, py] of tips) { g.moveTo(x, y - hh * 0.3); g.quadraticCurveTo(x + (px - x) * 0.3, py + hh * 0.14, px, py); } g.stroke();
+    for (const [px, py] of tips) for (let j = 0; j < 9; j++) { // a tuft: dark below, light on top
+      const a = r() * TAU, q = Math.sqrt(r()) * 4.6 * z, up = clamp01(0.5 - Math.sin(a) * q / (9 * z) + (y - hh * 0.6 - py) / (hh * 1.4));
+      g.fillStyle = mixHex(dim(c, 0.55), lit(c, 0.35), up); g.beginPath(); g.arc(px + Math.cos(a) * q, py + Math.sin(a) * q * 0.8, (0.8 + r() * 0.9) * z, 0, TAU); g.fill();
+    }
   }
   const d = algaeOn(it); // dead coral grows a fuzz of algae
   if (d > 0.15) {

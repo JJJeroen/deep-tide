@@ -4,7 +4,7 @@
 // gets the scripts of another push from the browser's own cache. Same origin only; every path is relative, because GitHub
 // Pages serves the game under /deep-tide/.
 const CACHE = 'deep-tide'; // one cache; change the name only if what is kept in it changes shape
-const V = '?v=04d49427';
+const V = '?v=deac9a4c';
 const CORE = [...['sim.js', 'deep.js', 'sprites.js', 'scene.js', 'reef.js', 'nets.js', 'water.js', 'boats.js', 'deepview.js', 'render.js', 'timelapse.js', 'coach.js',
   'audio.js', 'ui.js', 'generations.js', 'heal.js'].map(f => f + V), './', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'];
 
