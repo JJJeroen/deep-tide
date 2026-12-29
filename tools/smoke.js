@@ -32,10 +32,11 @@ const wait = (p, ms) => p.waitForTimeout(ms);
 const toPage = (p, x, y) => p.evaluate(([x, y]) => ({ x: ox + x * scale, y: oy + y * scale }), [x, y]);
 const count = (p, expr) => p.evaluate(expr);
 
-async function openPage(b, w, h, phone) {
+async function openPage(b, w, h, phone, soft) {
   const p = await b.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: phone ? 3 : 1, isMobile: !!phone, hasTouch: !!phone });
   p.on('pageerror', e => errors.push(String(e)));
   p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  if (soft) await p.addInitScript(() => { window.softWater = true; }); // the shader, although it runs on the processor here (water.js)
   await p.goto(URL);
   return p;
 }
@@ -1090,7 +1091,9 @@ async function water() {
   console.log('water');
   const b = await chromium.launch({ executablePath: browserPath(), args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   try {
-    const p = await openPage(b, 900, 560);
+    const bare = await openPage(b, 900, 560);
+    check('water: a browser without a graphics card starts on the plain sea', await count(bare, () => !WATER.ok)); await bare.close();
+    const p = await openPage(b, 900, 560, false, true);
     await p.evaluate(() => { window.requestAnimationFrame = () => 0; }); // this test draws its own frames
     await wait(p, 300); await p.click('[data-mode=sandbox]');
     // the mean colour of a piece of the window, after drawing one frame
@@ -1113,12 +1116,12 @@ async function water() {
     // a device that cannot keep up steps down, one that is slow for another reason keeps the finest step that makes no difference
     const pace = await p.evaluate(() => {
       const go = f => { WATER.q = 0; PACE.done = false; PACE.med.length = PACE.times.length = PACE.sum = 0; for (let i = 0; i < 2000 && !PACE.done; i++) keepPace(f(WATER.q, i)); const q = WATER.q; WATER.q = 0; PACE.done = false; PACE.med.length = PACE.times.length = PACE.sum = 0; return q; };
-      return { fast: go(() => 1 / 60), hiccups: go((q, i) => i % 40 ? 1 / 60 : 0.1), saver: go(() => 1 / 30), slow: go(q => [0.06, 0.02, 0.016][q]), slower: go(q => [0.08, 0.05, 0.016][q]), crawls: go(q => [0.1, 0.1, 0.03][q]), soft: go(q => [0.445, 0.265, 0.123][q]), away: go((q, i) => i % 30 ? 1 / 60 : 5),
+      return { fast: go(() => 1 / 60), hiccups: go((q, i) => i % 40 ? 1 / 60 : 0.1), saver: go(() => 1 / 30), slow: go(q => [0.06, 0.02, 0.016][q]), slower: go(q => [0.08, 0.05, 0.016][q]), crawls: go(q => [0.1, 0.1, 0.03][q]), soft: go(q => [0.445, 0.265, 0.123][q]), away: go((q, i) => i % 30 ? 1 / 60 : 5), start: go((q, i) => i ? i < 12 ? 0.05 : 1 / 60 : 1.8), barely: (() => { WATER.q = 0; let t = 0; while (t < 12) { const f = [1.2, 0.6, 0.1][WATER.q]; t += f; keepPace(f); } const q = WATER.q; WATER.q = 0; PACE.done = false; PACE.med.length = PACE.times.length = PACE.sum = 0; return q; })(),
         // much slower later on: it measures again; and a new game tries one step finer
         later: (() => { WATER.q = 0; PACE.done = false; PACE.med.length = PACE.times.length = PACE.sum = 0; for (let i = 0; i < 1000; i++) keepPace(1 / 30); for (let i = 0; i < 1000; i++) keepPace([0.09, 0.07, 0.03][WATER.q]); return WATER.q; })(),
         again: (() => { paceAgain(); for (let i = 0; i < 1000; i++) keepPace(1 / 60); const q = WATER.q; WATER.q = 0; PACE.done = false; PACE.med.length = PACE.times.length = PACE.sum = 0; return q; })() };
     });
-    check('water: it steps down on a slow device, and only there', JSON.stringify(pace) === JSON.stringify({ fast: 0, hiccups: 0, saver: 0, slow: 1, slower: 2, crawls: 2, soft: 2, away: 0, later: 2, again: 1 }), JSON.stringify(pace));
+    check('water: it steps down on a slow device, and only there', JSON.stringify(pace) === JSON.stringify({ fast: 0, hiccups: 0, saver: 0, slow: 1, slower: 2, crawls: 2, soft: 2, away: 0, start: 0, barely: 2, later: 2, again: 1 }), JSON.stringify(pace));
     // the same through the game's own loop, with frames that take most of half a second on the shader
     const loop = await p.evaluate(() => { const real = drawFrame; let now = 1e6; drawFrame = () => {}; WATER.q = 0; lastNow = 0; PACE.done = false; PACE.med.length = PACE.times.length = PACE.sum = 0; for (let i = 0; i < 200 && !PACE.done; i++) { now += [445, 265, 123][WATER.q]; frame(now); } drawFrame = real; const q = WATER.q; WATER.q = 0; PACE.done = false; PACE.med.length = 0; lastNow = 0; return q; });
     check('water: a browser that draws it without a graphics card ends on the plain sea', loop === 2, 'step ' + loop);

@@ -30,6 +30,7 @@ function browserPath() {
 // Runs before the game's scripts: seeded Math.random, and a clock (with its timers) that only moves when __pump()
 // or __skip() is called.
 const CLOCK = () => {
+  window.softWater = true; // the shader's water, although there is no graphics card here (water.js)
   let a = 20261115;
   Math.random = () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   let now = 0, queue = [], timers = [], tid = 0;

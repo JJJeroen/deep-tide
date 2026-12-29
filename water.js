@@ -100,8 +100,12 @@ const WATER = { on: false, ok: false, q: 0 }; // ok: the shader is ready; q: the
 const PLATES = [0.6, 0.35, 0]; // shader pixels per screen pixel: water is soft, so it does not need them all; 0 = the plain sea
 const waterCanvas = document.createElement('canvas'), GL = { ctx: null, u: {}, mode: -1, w: 0, h: 0 };
 function buildWater() {
-  const gl = GL.ctx = GL.ctx || waterCanvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, powerPreference: 'low-power' });
+  // a browser without a graphics card would draw this on the processor, a few frames a second: it gets the plain sea at once (the tools have
+  // no card either, and ask for the shader with softWater)
+  const gl = GL.ctx = GL.ctx || waterCanvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, powerPreference: 'low-power', failIfMajorPerformanceCaveat: !window.softWater });
   if (!gl) return false;
+  const inf = gl.getExtension('WEBGL_debug_renderer_info'), card = String(gl.getParameter(inf ? inf.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  if (/swiftshader|llvmpipe|softpipe|software|basic render/i.test(card) && !window.softWater) return false; // not every browser says so itself
   const shader = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
   const pr = gl.createProgram();
   gl.attachShader(pr, shader(gl.VERTEX_SHADER, `#version 300 es
@@ -205,12 +209,13 @@ function drawSpread(cv, W, H, y = 0) {
 const PACE = { slow: 1 / 42, warm: 30, times: [], sum: 0, med: [], done: false, base: 0 };
 function keepPace(past) { // the seconds since the last frame
   if (!WATER.ok) return;
-  if (!past || past > 1 || document.hidden) { PACE.times.length = PACE.sum = 0; return; } // the game was away: start counting again
+  if (!past || past > 3 || document.hidden) { PACE.times.length = PACE.sum = 0; return; } // the game was away: start counting again
   PACE.times.push(past); PACE.sum += past;
-  // after a warm-up 90 frames, of which the middle one counts, so a hiccup does not matter; or 20 when the device can hardly move at all
-  const n = PACE.times.length, crawls = n >= 20 && PACE.sum > 0.08 * n;
+  // after a warm-up 90 frames, of which the middle one counts, so a hiccup does not matter; or fewer when the device can hardly move at all
+  const n = PACE.times.length, mid = from => { const ts = PACE.times.slice(from).sort((a, b) => a - b); return ts[ts.length >> 1]; };
+  const crawls = n >= 7 && PACE.sum > 0.08 * n && (n >= 20 ? mid(0) > 0.08 : PACE.sum > 2 && mid(0) > 0.15);
   if (n < PACE.warm + 90 && !crawls) return;
-  const ts = PACE.times.slice(crawls ? 0 : PACE.warm).sort((a, b) => a - b), ms = ts[ts.length >> 1]; PACE.times.length = PACE.sum = 0;
+  const ms = mid(crawls ? 0 : PACE.warm); PACE.times.length = PACE.sum = 0;
   if (PACE.done) { if (ms <= PACE.base * 1.4) return; PACE.done = false; PACE.med.length = 0; }
   if (ms <= PACE.slow) { PACE.med.length = 0; return; } // fine at this step; keep an eye on it
   PACE.med[WATER.q] = ms;

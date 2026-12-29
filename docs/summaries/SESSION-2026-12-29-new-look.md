@@ -6,6 +6,7 @@
 ## Decisions Made
 - One small WebGL 2 shader paints water, sky and light, and is drawn into the existing 2D canvas (`water.js`), so photo, timelapse and draw order stay as they were. No WebGL 2, a lost context or a slow device: the plain sea.
 - `keepPace` (`water.js`) steps down by itself (0.6, 0.35, plain) and tries one step finer at a new game.
+- A browser that draws WebGL on the processor (no graphics card) gets the plain sea at once (`buildWater`). The tools have no card either: they set `window.softWater` to see the shader.
 - Drawing never touches the sim or its random streams. The smoke test compares an ocean that is never drawn with one that is.
 - Scripts are loaded as `name.js?v=<hash>`. **After changing any script run `node tools/stamp.js`**; `tools/smoke.js` fails when it was forgotten. Reason: GitHub Pages sends `max-age=600`, and a reload inside those ten minutes mixed old and new scripts into a black, dead game.
 - The sim starts a trawler, the whale and boats just inside or beside the ocean; on wide windows they fade in and out in the drawing (`faded` in `water.js`). The start positions in the sim were not touched, because that would change results.
