@@ -6,7 +6,7 @@
 // In:  { ocean, deep, seed, steps, every }  (the season's end, as sim.js oceanState / deep.js deepState)
 // Out: { kind: 'snap', frac, ocean, deep } every `every` steps (the heal card shows the ocean moving on), then
 //      { kind: 'done', ocean, deep }, or { kind: 'error', msg }.
-importScripts('sim.js', 'deep.js');
+importScripts('sim.js' + self.location.search, 'deep.js' + self.location.search); // the same version as the page's (tools/stamp.js)
 onmessage = e => {
   const { ocean, deep, seed, steps, every } = e.data;
   try {

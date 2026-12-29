@@ -1,5 +1,5 @@
 // How the nets look: the trawl behind a trawler, and the lost nets that go on fishing. Drawing only; what a net takes
-// is decided in sim.js (tr.x, tr.y +- band; GHOST), and the mouth drawn here is exactly the band that is swept.
+// is decided in sim.js (tr.x, tr.y +- band; GHOST), and the mouth drawn here is the band that is swept (it breathes a little, about 2 px).
 'use strict';
 
 const TWINE = { near: 'rgba(222,236,226,', far: 'rgba(120,164,170,', rope: '#d9c48a', board: '#2b3238' };

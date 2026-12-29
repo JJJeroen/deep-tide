@@ -104,7 +104,9 @@ function resize() {
 addEventListener('resize', resize); resize();
 
 // clicks in the sky band land on the surface
-function toWorld(e) { return { x: (e.clientX - ox) / scale, y: Math.max(0, (e.clientY - oy) / scale) }; }
+function toWorld(e) { // the tools work in the ocean itself; in the water that fills a wide window beside it they stop at its edge
+  const x = (e.clientX - ox) / scale; return { x: tool === 'watch' ? x : Math.max(0, Math.min(WW, x)), y: Math.max(0, (e.clientY - oy) / scale) };
+}
 
 const glowCache = {};
 function glow(color) {
@@ -372,7 +374,7 @@ function stepSailing(dt) {
   for (const tr of seenTrawlers) if (!S.trawlers.includes(tr) && !SAILING.includes(tr) && tr.x >= WW) SAILING.push(tr);
   seenTrawlers = S.trawlers.slice();
   for (const tr of SAILING) tr.x += tr.speed * dt;
-  for (let i = SAILING.length - 1; i >= 0; i--) if (SAILING[i].x - 320 > WW) SAILING.splice(i, 1);
+  for (let i = SAILING.length - 1; i >= 0; i--) if (SAILING[i].x - NET_LEN - 60 > viewR()) SAILING.splice(i, 1); // the end of its net is out of the window
 }
 
 // silt kicked up where a trawl net drags the floor: render-only puffs that rise, spread and settle out over a few seconds
@@ -471,7 +473,8 @@ function drawMpaBuoys(t) {
   }
   if (photo) return;
   ctx.font = `600 ${fs}px ui-sans-serif, system-ui, sans-serif`; ctx.textAlign = 'left'; // at the edge: the log is centred above the water
-  ctx.fillStyle = 'rgba(170,245,228,.8)'; ctx.fillText('PROTECTED', m.x0 + 14, 30);
+  ctx.lineJoin = 'round'; ctx.lineWidth = 3 / scale; ctx.strokeStyle = 'rgba(2,20,30,.75)'; ctx.strokeText('PROTECTED', m.x0 + 14, 30); // the water is bright up here
+  ctx.fillStyle = 'rgba(200,255,240,.95)'; ctx.fillText('PROTECTED', m.x0 + 14, 30);
 }
 
 // The trawler: a hull at the surface (seen from below), warps down to the otter boards that hold the net mouth open,
@@ -483,8 +486,11 @@ function netShape(tr) {
   const band = tr.band * (1 - 0.7 * lift);
   return { cy: tr.y + (band + 30 - tr.y) * lift, band };
 }
-function drawTrawlers(t) {
-  for (const tr of S.trawlers.concat(SAILING)) {
+// the sim lets a trawler start just inside the ocean: it looms up out of the water instead of being there at once
+const trawlerIn = tr => smooth(-80, 110, tr.x);
+function drawTrawlers(t) { for (const tr of S.trawlers.concat(SAILING)) faded(trawlerIn(tr), () => drawTrawler(tr, t)); }
+function drawTrawler(tr, t) {
+  {
     const ns = netShape(tr), bx = tr.x + 230;
     ctx.strokeStyle = 'rgba(16,24,30,.85)'; ctx.lineWidth = 1.6; // the warps, down to the boards
     for (const up of [true, false]) { const b = boardAt(tr, ns, up); ctx.beginPath(); ctx.moveTo(bx + WARP_FROM.x, WARP_FROM.y); ctx.quadraticCurveTo(bx + WARP_FROM.x, b.y * 0.55, b.x, b.y); ctx.stroke(); }
@@ -656,10 +662,11 @@ function drawFollowRing(t) {
 
 let lastNow = 0, acc = 0;
 function frame(now) {
+  requestAnimationFrame(frame); // first, so that an error in one frame does not end the game
   const dt = 1 / 30;
   // advance by real elapsed time, not once per screen refresh, so the pace is the same on 60 Hz and 144 Hz displays
-  const real = lastNow ? Math.min(0.1, (now - lastNow) / 1000) : 0;
-  lastNow = now; keepPace(real);
+  const past = lastNow ? (now - lastNow) / 1000 : 0, real = Math.min(0.1, past);
+  lastNow = now; keepPace(past);
   const ease = Math.min(1, real * 8);
   cam.y += (cam.target - cam.y) * ease; cam.y = clampCam(cam.y);
   cam.x += (cam.tx - cam.x) * ease; cam.x = clampCamX(cam.x); placeCam(); stepFollow(real);
@@ -688,10 +695,10 @@ function frame(now) {
   drawFrame(now);
   updateUI();
   audioTick(now);
-  requestAnimationFrame(frame);
 }
 // one frame of the scene into ctx, in screen coordinates (renderPhoto draws the same frame into a bigger canvas)
 function drawFrame(now) {
+  if (!rec && !shooting && !(innerWidth > 0 && innerHeight > 0)) return; // a window without a size (folded away, split screen): nothing to draw on
   beginWater(); // water.js: does the shader paint this frame, or the plain sea
   ctx.fillStyle = '#02070d'; ctx.fillRect(0, 0, innerWidth, innerHeight);
   ctx.save(); ctx.translate(ox, oy); ctx.scale(scale, scale);

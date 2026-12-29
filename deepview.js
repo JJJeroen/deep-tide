@@ -134,7 +134,9 @@ function drawSkeleton(x, y, dir, a) { // spine, ribs and skull; it stays long af
   ctx.restore();
 }
 // the sperm whale: a huge square head, a narrow lower jaw, a wrinkled body, a low hump, broad flukes
-function drawSpermWhale(w, t) {
+// it comes and goes just beside the ocean, where on a wide window there is still water to be seen: there it fades
+function drawSpermWhale(w, t) { faded(1 - smooth(40, 200, Math.max(-w.x, w.x - WW)), () => drawWhale(w, t)); }
+function drawWhale(w, t) {
   const dead = w.phase === 'dead', f = w.dir;
   const pitch = dead ? 0.15 : Math.max(-0.9, Math.min(0.9, Math.atan2(w.vy, Math.abs(w.vx) + 1)));
   ctx.save(); ctx.translate(w.x, w.y); ctx.scale(f, 1); ctx.rotate(pitch); if (dead) ctx.scale(1, -1); // belly up as it sinks

@@ -9,6 +9,7 @@
 // resume. The timelapse frames are never stored; only two small pictures (season 1's start, the last end).
 // Loaded after ui.js (CAMP, campBetween, newGame, showEnd, endEl, menuEl, fmtClock). ui.js declares CAMP and calls in here
 // only through guards, so the other modes work even if this file did not load.
+const SCRIPT_V = document.currentScript ? new URL(document.currentScript.src).search : ''; // ?v=... (tools/stamp.js): the worker's scripts are of the same version
 const CAMP_KEY = 'deep-tide.generations', CAMP_V = 1; // bump CAMP_V (or GEN.V in sim.js) when the saved shape changes: an older save is then ignored
 // CAMP (ui.js): { rec, saved, between: null | 'end' | 'heal' | 'ready' | 'final', heal, end, nowUrl, showReady }
 
@@ -175,7 +176,7 @@ function campHealStart() {
   const rec = CAMP.rec, steps = healSteps();
   const H = CAMP.heal = { id: ++campGen, seed: rec.seed + '.h' + rec.season, steps, snaps: [], done: null, worker: null, local: false, i: 0, disp: 0, lastShow: 0, shown: false, lastMsg: performance.now(), lastTick: 0 };
   try {
-    const w = H.worker = new Worker('heal.js');
+    const w = H.worker = new Worker('heal.js' + SCRIPT_V);
     const fail = H.fail = () => { if (CAMP && CAMP.heal === H && !H.done && !H.local) { w.terminate(); H.worker = null; H.local = true; H.snaps = []; H.disp = 0; } };
     w.onmessage = e => {
       if (!CAMP || CAMP.heal !== H) return;

@@ -163,6 +163,10 @@ function reefJobs(g, x0) {
     const sg = g.createLinearGradient(0, 690, 0, REEF_Y1); sg.addColorStop(0, 'rgba(2,16,30,0)'); sg.addColorStop(0.34, 'rgba(2,12,22,.62)'); sg.addColorStop(0.7, 'rgba(4,17,26,.96)'); sg.addColorStop(1, 'rgba(4,17,26,1)');
     g.globalCompositeOperation = 'source-atop'; g.fillStyle = sg; g.fillRect(x0, REEF_Y0, REEF_X1 - x0, REEF_Y1 - REEF_Y0); g.globalCompositeOperation = 'source-over';
   });
+  if (x0 <= -900) jobs.push(() => { // the reef goes on this far beside the ocean; on a wider window still it fades into the water
+    const fg = g.createLinearGradient(x0, 0, x0 + 220, 0); fg.addColorStop(0, 'rgba(0,0,0,1)'); fg.addColorStop(1, 'rgba(0,0,0,0)');
+    g.globalCompositeOperation = 'destination-out'; g.fillStyle = fg; g.fillRect(x0, REEF_Y0, 220, REEF_Y1 - REEF_Y0); g.globalCompositeOperation = 'source-over';
+  });
   return jobs;
 }
 function paintReef() {

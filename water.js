@@ -136,8 +136,9 @@ function lightSource(t) {
 function plate(mode, sky) {
   const gl = GL.ctx, T = target(), q = rec ? 1 : shooting ? Math.min(2, PLATES[0] * shotScale) : PLATES[WATER.q], w = Math.ceil(T.w * q), h = Math.ceil(T.h * q);
   if (GL.mode === mode && !sky) return;
-  // the timelapse's little frames use a corner of the canvas: resizing it every two seconds would throw its memory away
-  if (rec ? waterCanvas.width < w || waterCanvas.height < h : waterCanvas.width !== w || waterCanvas.height !== h) { waterCanvas.width = w; waterCanvas.height = h; }
+  // never smaller than the timelapse's little frames, which use a corner of it: resizing it every two seconds would throw its memory away
+  const cw = Math.max(rec ? waterCanvas.width : 0, w, TL.W), ch = Math.max(rec ? waterCanvas.height : 0, h, TL.H);
+  if (waterCanvas.width !== cw || waterCanvas.height !== ch) { waterCanvas.width = cw; waterCanvas.height = ch; }
   const H = waterCanvas.height, u = GL.u, L = lightSource(S.t);
   gl.viewport(0, H - h, w, h);
   if (sky) { gl.enable(gl.SCISSOR_TEST); const rows = Math.max(0, Math.min(h, Math.ceil((oy + 6 * scale) * q))); gl.scissor(0, H - rows, w, rows); }
@@ -161,22 +162,34 @@ function layPlate(g, mode, op, alpha = 1, sky = false) {
 // shader there is no light to lay, and they are drawn straight into the frame.
 const layerCanvas = document.createElement('canvas'), layerCtx = layerCanvas.getContext('2d');
 const lightFalls = () => WATER.on && lightSource(S.t).sun * (1 - 0.85 * MOOD.pol) * (1 - 0.6 * MOOD.green) > 0.02;
-function onLayer(draw, light, shade) {
-  const lit = lightFalls(); if (!shade || !WATER.on || MOOD.n < 0.03) shade = null;
-  if (!lit && !shade) { draw(ctx); return; }
+function openLayer() {
   const T = target(), w = Math.ceil(T.w * T.d), h = Math.ceil(T.h * T.d), g = layerCtx;
   if (rec ? layerCanvas.width < w || layerCanvas.height < h : layerCanvas.width !== w || layerCanvas.height !== h) { layerCanvas.width = w; layerCanvas.height = h; }
   g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.clearRect(0, 0, w, h);
   g.setTransform(T.d * scale, 0, 0, T.d * scale, T.d * ox, T.d * oy);
+  return { put: () => ctx.drawImage(layerCanvas, 0, 0, w, h, -ox / scale, -oy / scale, T.w / scale, T.h / scale) };
+}
+// something that is half there: drawn as a whole first, and then laid in the frame, k of it
+function faded(k, draw) {
+  if (k <= 0.01) return;
+  if (k >= 0.99) { draw(); return; }
+  const main = ctx, L = openLayer();
+  ctx = layerCtx; ctx.save(); try { draw(); } finally { ctx.restore(); ctx = main; }
+  ctx.save(); ctx.globalAlpha *= k; L.put(); ctx.restore();
+}
+function onLayer(draw, light, shade) {
+  const lit = lightFalls(); if (!shade || !WATER.on || MOOD.n < 0.03) shade = null;
+  if (!lit && !shade) { draw(ctx); return; }
+  const g = layerCtx, L = openLayer();
   draw(g);
   if (shade) { g.globalCompositeOperation = 'source-atop'; g.imageSmoothingEnabled = true; g.drawImage(shade(), 0, 0, WW, WH); }
   if (lit) layPlate(g, 1, 'source-atop', light);
-  ctx.drawImage(layerCanvas, 0, 0, w, h, -ox / scale, -oy / scale, T.w / scale, T.h / scale);
+  L.put();
 }
 
 // A picture of a whole layer of water (pollution, runoff, the dead zone, the darkness), one small canvas stretched over 0..W. The water
 // fills the window, also beside the world, so there its outer columns go on.
-const SPREAD = 0.6, spreadCanvas = document.createElement('canvas'), spreadCtx = spreadCanvas.getContext('2d');
+const SPREAD = 1.2, spreadCanvas = document.createElement('canvas'), spreadCtx = spreadCanvas.getContext('2d');
 function drawSpread(cv, W, H, y = 0) {
   if (!WATER.on || ox < 1) { ctx.drawImage(cv, 0, y, W, H); return; }
   const w = cv.width, h = cv.height, pad = Math.round(w * SPREAD);
@@ -188,19 +201,22 @@ function drawSpread(cv, W, H, y = 0) {
 
 // ---- does this device keep up? The middle frame time of 90 frames in a row. Too slow: one step down (PLATES), measured again. A step
 // that does not help was not the cause (a phone in its power saver draws 30 frames a second whatever it shows), so in the end the
-// finest step within 15% of the fastest stays.
-const PACE = { slow: 1 / 42, warm: 30, times: [], sum: 0, med: [], done: false };
-function keepPace(real) {
-  if (!WATER.ok || PACE.done) return;
-  if (!real || document.hidden) { PACE.times.length = PACE.sum = 0; return; } // start counting again
-  PACE.times.push(real); PACE.sum += real;
+// finest step within 15% of the fastest stays. After that it only measures again when things get much slower than they were.
+const PACE = { slow: 1 / 42, warm: 30, times: [], sum: 0, med: [], done: false, base: 0 };
+function keepPace(past) { // the seconds since the last frame
+  if (!WATER.ok) return;
+  if (!past || past > 1 || document.hidden) { PACE.times.length = PACE.sum = 0; return; } // the game was away: start counting again
+  PACE.times.push(past); PACE.sum += past;
   // after a warm-up 90 frames, of which the middle one counts, so a hiccup does not matter; or 20 when the device can hardly move at all
   const n = PACE.times.length, crawls = n >= 20 && PACE.sum > 0.08 * n;
   if (n < PACE.warm + 90 && !crawls) return;
   const ts = PACE.times.slice(crawls ? 0 : PACE.warm).sort((a, b) => a - b), ms = ts[ts.length >> 1]; PACE.times.length = PACE.sum = 0;
+  if (PACE.done) { if (ms <= PACE.base * 1.4) return; PACE.done = false; PACE.med.length = 0; }
   if (ms <= PACE.slow) { PACE.med.length = 0; return; } // fine at this step; keep an eye on it
   PACE.med[WATER.q] = ms;
   if (WATER.q < PLATES.length - 1) { WATER.q++; return; }
   const best = Math.min(...PACE.med.filter(Boolean)); // (a step skipped because the one before was fine has no time)
-  WATER.q = Math.max(0, PACE.med.findIndex(m => m && m <= best * 1.15)); PACE.done = true;
+  WATER.q = Math.max(0, PACE.med.findIndex(m => m && m <= best * 1.15)); PACE.done = true; PACE.base = PACE.med[WATER.q];
 }
+// a new game tries one step finer again: the slowness may have been something else that ran for a while
+function paceAgain() { if (!WATER.q) return; WATER.q--; PACE.done = false; PACE.med.length = PACE.times.length = PACE.sum = 0; }

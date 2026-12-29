@@ -192,6 +192,8 @@ const FAR_BOATS = [
 function drawFarBoats(g, t, n, haze) {
   for (const b of FAR_BOATS) {
     const x = ((b.x0 + t * b.v) % (WW + 200) + WW + 200) % (WW + 200) - 100;
+    const k = smooth(-95, 0, x) * (1 - smooth(WW, WW + 95, x)); if (k <= 0) continue; // it comes out of the haze and goes back into it
+    g.save(); g.globalAlpha *= k;
     g.save(); g.translate(x, surfY(x, t) + 0.3); g.scale(b.s * Math.sign(b.v), b.s); g.rotate(Math.sin(t * 1.1 + b.x0) * 0.03);
     drawTrawlerTop(g, t, n, true, { haze, hz: 0.38, hull: b.hull, band: b.band });
     g.restore();
@@ -203,5 +205,6 @@ function drawFarBoats(g, t, n, haze) {
       g.drawImage(glow('#fff0cc'), x + 34 * b.s * dir - 9, my - 9, 18, 18); g.drawImage(glow('#ffe2a8'), x - 40 * b.s * dir - 12, surfY(x, t) - 22 * b.s - 8, 24, 16);
       g.restore();
     }
+    g.restore();
   }
 }

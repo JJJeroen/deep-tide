@@ -83,7 +83,7 @@ const bedY = x => BED[Math.max(0, Math.min(BED.length - 1, Math.round(x / 10)))]
 const RIDGE = []; // a far ridge beyond the drop-off, faint, for depth
 for (let x = 0; x <= WW; x += 20) RIDGE.push(872 + Math.sin(x * 0.006 + 1) * 14 + Math.sin(x * 0.021) * 6);
 
-function resetScene() { REEF.dull = 0; SHIP.leaving = false; SHIP.x = SHIP.home; SHIP.a = 0; PLUMES.length = 0; }
+function resetScene() { REEF.dull = 0; SHIP.leaving = false; SHIP.x = SHIP.home; SHIP.a = 0; PLUMES.length = 0; REEFPIC.show = REEFPIC.todo = null; paceAgain(); } // (the reef of the game before must not show in this one)
 
 // ---- bottom-trawl scars (sim.js S.scar): where a net was dragged over the shelf, the reef is smothered in silt and broken
 // to rubble, with the furrows of the otter boards running along it. Fades as the column heals.
@@ -304,12 +304,12 @@ function drawHorizon(t, haze) {
   const n = MOOD.n;
   drawFarBoats(ctx, t, n, haze);
   if (SHIP.a > 0.01 || SHIP.leaving) { // container ship waiting in port for its ballast decision
-    const x = SHIP.x;
-    ctx.save(); ctx.globalAlpha = SHIP.leaving ? 1 : SHIP.a;
+    const x = SHIP.x, a = SHIP.leaving ? 1 - smooth(WW + 10, WW + 130, x) : SHIP.a; // it sails out of sight
+    ctx.save(); ctx.globalAlpha = a;
     ctx.translate(x, surfY(x, t) + 0.5); ctx.scale(0.85, 0.85);
     drawContainerShip(ctx, t, n, haze, SHIP.leaving);
     ctx.restore();
-    ctx.save(); ctx.globalAlpha = SHIP.leaving ? 1 : SHIP.a; waterLight(ctx, t, x, 110, n, 0.7); ctx.restore();
+    ctx.save(); ctx.globalAlpha = a; waterLight(ctx, t, x, 110, n, 0.7); ctx.restore();
   }
 }
 // ballast water: a murky stream that pours down from the surface where the ship flushed its tanks
@@ -325,12 +325,13 @@ function drawPlumes(t) {
 }
 
 // trawler above the waterline: hull, wheelhouse, the A-frame at the stern that tows the warps, a mast with lights
-function drawTrawlerDecks(t) {
+function drawTrawlerDecks(t) { for (const tr of S.trawlers.concat(SAILING)) faded(trawlerIn(tr), () => drawTrawlerDeck(tr, t)); }
+function drawTrawlerDeck(tr, t) {
   const n = MOOD.n;
-  for (const tr of S.trawlers.concat(SAILING)) {
+  {
     const bx = tr.x + 230, by = surfY(bx, t);
     // the warps above the waterline, from the gantry block down (render.js draws the same curves under water)
-    ctx.save(); ctx.beginPath(); ctx.rect(0, -SKY, WW, SKY); ctx.clip();
+    ctx.save(); ctx.beginPath(); ctx.rect(viewL(), -SKY, viewR() - viewL(), SKY); ctx.clip();
     ctx.strokeStyle = 'rgba(16,24,30,.85)'; ctx.lineWidth = 1.6;
     const ns = netShape(tr); // render.js: the net lifts over a protected area
     for (const up of [true, false]) { const b = boardAt(tr, ns, up); ctx.beginPath(); ctx.moveTo(bx + WARP_FROM.x, WARP_FROM.y); ctx.quadraticCurveTo(bx + WARP_FROM.x, b.y * 0.55, b.x, b.y); ctx.stroke(); }
