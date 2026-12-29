@@ -133,37 +133,42 @@ function ghostShape(gn) {
   let sh = GHOST_SHAPE.get(gn);
   if (!sh) {
     const r = seeded((gn.x * 7919 + gn.y * 104729) | 0);
-    sh = { rim: Array.from({ length: 14 }, (_, i) => ({ a: i / 14 * 6.283, k: 0.66 + r() * 0.42 })), floats: Array.from({ length: 5 }, (_, i) => -0.8 + i * 0.4 + r() * 0.2),
+    const lobe = [1 + (r() * 2 | 0), 4 + (r() * 3 | 0)]; // where a torn sheet of it hangs down
+    sh = { wide: 0.88 + r() * 0.5, rim: Array.from({ length: 14 }, (_, i) => ({ a: i / 14 * 6.283, k: (0.58 + r() * 0.5) * (lobe.includes(i) ? 1.75 : 1) })), floats: Array.from({ length: 6 }, (_, i) => 7.4 + i + r() * 0.8),
       tears: Array.from({ length: 3 }, () => ({ x: (r() - 0.5) * 1.3, y: (r() - 0.5) * 1.2, r: 0.14 + r() * 0.16 })), lean: (r() - 0.5) * 0.3 };
     GHOST_SHAPE.set(gn, sh);
   }
   return sh;
 }
 /** The mesh of a lost net, around (0, 0): W and H are half its size, `a` how much of it is still to be seen. */
-function drawGhostMesh(sh, W, H, t, a) {
+function drawGhostMesh(sh, W, H, t, a, whole = true) {
+  W *= sh.wide;
   const pt = (p, i) => ({ x: Math.cos(p.a) * W * p.k + Math.sin(t * 0.7 + i) * 2.5, y: Math.sin(p.a) * H * p.k + Math.cos(t * 0.6 + i * 1.3) * 2 }), rim = sh.rim.map(pt);
   const edge = () => { // a soft, sagging edge from rim point to rim point
     ctx.beginPath(); const m = i => { const p = rim[i % 14], q = rim[(i + 1) % 14]; return [(p.x + q.x) / 2, (p.y + q.y) / 2]; };
     ctx.moveTo(...m(13)); for (let i = 0; i < 14; i++) { const e = m(i); ctx.quadraticCurveTo(rim[i].x, rim[i].y, e[0], e[1]); } ctx.closePath();
   };
-  edge(); ctx.fillStyle = `rgba(150,176,160,${0.13 * a})`; ctx.fill();
+  edge(); if (whole) { ctx.fillStyle = `rgba(150,176,160,${0.13 * a})`; ctx.fill(); }
   ctx.save(); ctx.clip();
   // diamond mesh that hangs in folds; no twine where it is torn
   const drape = (x, y) => [x + Math.sin(y * 0.11 + t * 0.8) * 2.6, y + Math.sin(x * 0.09 + t * 0.6) * 3];
   const torn = (x, y) => sh.tears.some(h => ((x - h.x * W) / (h.r * W)) ** 2 + ((y - h.y * H) / (h.r * W)) ** 2 < 1);
   ctx.lineWidth = 0.9; ctx.strokeStyle = `rgba(206,222,204,${0.62 * a})`; ctx.beginPath();
-  for (const dir of [1, -1]) for (let c = -W - H * 1.5; c <= W + H * 1.5; c += 7.5) {
+  for (const dir of [1, -1]) for (let c = -W - H * 2.4; c <= W + H * 2.4; c += whole ? 7.5 : 11) { // (over the catch it lies in fewer, slack strands)
     let pen = false;
-    for (let y = -H * 1.1; y <= H * 1.1; y += 5) {
+    for (let y = -H * 1.1; y <= H * 1.9; y += 5) {
       const x = c + dir * y * 0.75; if (torn(x, y)) { pen = false; continue; }
       const p = drape(x, y); pen ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); pen = true;
     }
   }
-  ctx.stroke(); ctx.restore();
+  ctx.stroke(); ctx.restore(); if (!whole) return;
   // the rope along its edge, and loose ends
   ctx.lineCap = 'round'; edge(); ctx.strokeStyle = `rgba(196,182,130,${0.75 * a})`; ctx.lineWidth = 1.7; ctx.stroke();
   ctx.lineWidth = 1.1; ctx.beginPath();
   for (let i = 0; i < 4; i++) { const p = rim[(i * 3 + 2) % 14], s = Math.sin(t * 0.9 + i * 2) * 5; ctx.moveTo(p.x, p.y); ctx.bezierCurveTo(p.x * 1.15 + s * 0.4, p.y + 8, p.x * 1.2 - s * 0.6, p.y + 17, p.x * 1.18 + s, p.y + 27); }
   ctx.stroke(); ctx.lineCap = 'butt';
-  for (const f of sh.floats) drawFloat(f * W * 0.78, -H * (0.86 - 0.3 * f * f) + Math.sin(t + f * 5) * 1.5, 3.4, 0.9 * a);
+  for (const f of sh.floats) { // on the rope, along its top
+    const i = Math.floor(f), p = rim[i % 14], q = rim[(i + 1) % 14], e = rim[(i + 13) % 14], k = f - i, u = [(e.x + p.x) / 2, (e.y + p.y) / 2], v = [(p.x + q.x) / 2, (p.y + q.y) / 2];
+    drawFloat((1 - k) * (1 - k) * u[0] + 2 * k * (1 - k) * p.x + k * k * v[0], (1 - k) * (1 - k) * u[1] + 2 * k * (1 - k) * p.y + k * k * v[1], 3.4, 0.9 * a);
+  }
 }

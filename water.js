@@ -86,7 +86,7 @@ void main(){
     o = vec4(c, 1.);
   } else if (uMode == 1) { // light laid over things: used with source-atop, so it only touches the animals or the reef
     float w = web(vec2(p.x*.020, p.y*.026));
-    float fall = exp(-max(p.y, 0.)/520.)*(1. - smoothstep(780., 1020., p.y)); // none on the slope below the reef
+    float fall = exp(-max(p.y, 0.)/520.)*(1. - smoothstep(740., 850., p.y)); // none on the rock below the reef
     float k = (w*.85*fall + rays(p)*.34)*clear;
     k = clamp(k, 0., .8);
     o = vec4(vec3(.86,1.,.96)*k, k);
@@ -161,14 +161,16 @@ function layPlate(g, mode, op, alpha = 1, sky = false) {
 // shader there is no light to lay, and they are drawn straight into the frame.
 const layerCanvas = document.createElement('canvas'), layerCtx = layerCanvas.getContext('2d');
 const lightFalls = () => WATER.on && lightSource(S.t).sun * (1 - 0.85 * MOOD.pol) * (1 - 0.6 * MOOD.green) > 0.02;
-function onLayer(draw, light) {
-  if (!lightFalls()) { draw(ctx); return; }
+function onLayer(draw, light, shade) {
+  const lit = lightFalls(); if (!shade || !WATER.on || MOOD.n < 0.03) shade = null;
+  if (!lit && !shade) { draw(ctx); return; }
   const T = target(), w = Math.ceil(T.w * T.d), h = Math.ceil(T.h * T.d), g = layerCtx;
   if (rec ? layerCanvas.width < w || layerCanvas.height < h : layerCanvas.width !== w || layerCanvas.height !== h) { layerCanvas.width = w; layerCanvas.height = h; }
   g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.clearRect(0, 0, w, h);
   g.setTransform(T.d * scale, 0, 0, T.d * scale, T.d * ox, T.d * oy);
   draw(g);
-  layPlate(g, 1, 'source-atop', light);
+  if (shade) { g.globalCompositeOperation = 'source-atop'; g.imageSmoothingEnabled = true; g.drawImage(shade(), 0, 0, WW, WH); }
+  if (lit) layPlate(g, 1, 'source-atop', light);
   ctx.drawImage(layerCanvas, 0, 0, w, h, -ox / scale, -oy / scale, T.w / scale, T.h / scale);
 }
 

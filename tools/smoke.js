@@ -39,6 +39,8 @@ async function openPage(b, w, h, phone) {
   await p.goto(URL);
   return p;
 }
+// the tests play a whole run in one go, so hundreds of JPEGs are still being encoded when it ends (in play: one every 2 s)
+const tlEncoded = p => p.waitForFunction(() => TL.frames.every(f => f.blob), null, { timeout: 15000 }).catch(() => {});
 function errorCheck(name) { check(name + ': no page or console errors', !errors.length, errors.slice(0, 3).join(' | ')); errors = []; }
 
 async function desktop(b) {
@@ -691,7 +693,7 @@ async function timelapse(b) {
   const plain = await run(false), nPlain = await count(p, () => TL.frames.length);
   const taped = await run(true), nTaped = await count(p, () => TL.frames.length);
   check('timelapse: a 400 s fixed-seed run gives the same result with the recorder on', plain === taped && nPlain === 0 && nTaped === 201, nTaped + ' frames');
-  await p.waitForFunction(() => TL.frames.every(f => f.blob), null, { timeout: 15000 }).catch(() => {}); // the encoding goes on after the run
+  await tlEncoded(p);
   check('timelapse: every frame becomes a JPEG, one every 2 s, within the memory cap', await count(p, () =>
     TL.frames.every((f, i) => f.blob && f.blob.type === 'image/jpeg' && (i === 0 || Math.abs(f.t - TL.frames[i - 1].t - 2) < 0.05)) && TL.frames.length <= TL.MAX),
     await count(p, () => (TL.frames.reduce((a, f) => a + f.blob.size, 0) / 1e6).toFixed(2) + ' MB'));
@@ -710,7 +712,7 @@ async function timelapse(b) {
   check('timelapse: the page records on its own at 4x (real frames)', live.n >= 2 && Math.abs(live.n - (Math.floor(live.t / 2) + 1)) <= 1, JSON.stringify(live));
   await p.evaluate(() => { newGame('run'); resetWorld('tl-end'); resetDeep('tl-end'); startRun(); tlReset(); mode = 'run'; speedMul = 1; paused = true;
     for (let i = 0; i < 30 * 600; i++) { step(1 / 30); stepDeep(1 / 30); tlStep(); if (S.game.over) break; } tlStep(true); });
-  await wait(p, 800);
+  await tlEncoded(p);
   check('timelapse: 301 frames over a full run, the last one at 10:00', await count(p, () => TL.frames.length === 301 && TL.frames[300].t >= 599.9 && TL.frames[300].blob), await count(p, () => TL.frames.length));
   await p.evaluate(() => { showEnd(); });
   check('timelapse: the end screen shows the player, playing at once', await count(p, () => !document.getElementById('tl').hidden && document.getElementById('tlPlay').textContent === 'Playing'));
@@ -737,7 +739,7 @@ async function timelapse(b) {
   q.on('pageerror', e => errors.push(String(e)));
   await q.goto(URL + '?seed=tl-phone'); await wait(q, 400); await q.tap('[data-mode=run]'); await wait(q, 400);
   await q.evaluate(() => { for (let i = 0; i < 30 * 600; i++) { step(1 / 30); stepDeep(1 / 30); tlStep(); if (S.game.over) break; } tlStep(true); paused = true; showEnd(); }); // the last JPEG is still encoding when the end screen opens
-  await wait(q, 800);
+  await tlEncoded(q); await wait(q, 800);
   check('timelapse: the last frame is shown as itself even if it was still encoding when the end screen opened', await count(q, () => document.getElementById('tlClock').textContent === '10:00' && !!TL.frames[TL.frames.length - 1].blob));
   check('timelapse (reduced motion): it waits for Play and shows the last frame', await count(q, () => document.getElementById('tlPlay').textContent === 'Play' && !document.getElementById('tlPlay').disabled && TL.play.last === TL.frames.length - 1));
   check('timelapse (phone): the picture fits the card', await count(q, () => { const c = document.getElementById('tlc').getBoundingClientRect(), k = document.getElementById('endCard').getBoundingClientRect(); return c.width > 250 && c.left >= k.left && c.right <= k.right + 0.5 && c.right <= innerWidth; }));

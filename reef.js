@@ -7,6 +7,9 @@ const REEF = { dull: 0, key: '' }; // the brown film of pollution; bleaching and
 const REEF_X = 900, REEF_Y0 = 470, REEF_Y1 = 1190, REEF_X1 = 960, REEF_S = 2;
 // the bed the reef stands on: the sim's floor (sim.js bedAt), going on a little beside the world where the water fills the window
 const bed2 = x => x >= 0 ? bedY(x) : bedY(0) + Math.sin(x * 0.009) * 16 + Math.sin(x * 0.031) * 5;
+// The drawn rock: the sim's floor drops away steeply at the shelf's edge; the rock breaks off into a rough slope there, with some coral on it.
+const SHELF_END = (() => { let x = 600; while (x < REEF_X1 && bed2(x) < 822) x += 2; return { x, y: bed2(x) }; })();
+const rockY = x => x <= SHELF_END.x ? bed2(x) : SHELF_END.y + (x - SHELF_END.x) * 1.15 + Math.sin(x * 0.11) * 7 + Math.sin(x * 0.29 + 1) * 4;
 const CORAL = ['#f0705e', '#f2a340', '#a566d6', '#38b8a4', '#f4c84e', '#e0527e', '#ff8a5c', '#7a7df0', '#d9d2b0'];
 const PLANE = { dy: [-6, 4, 13], size: [1.35, 1.15, 0.9], water: [0.62, 0.30, 0.10] }; // per plane, back to front: its foot, its size, how much water lies before it
 const REEF_ITEMS = (() => {
@@ -19,7 +22,7 @@ const REEF_ITEMS = (() => {
     for (let i = 0, n = [46, 58, 40][pl]; i < n; i++) add(r, -120 + (i + r()) / n * [860, 800, 740][pl], pl);
     for (let i = 0, n = [44, 54, 40][pl]; i < n; i++) add(side, -940 + (i + side()) / n * 815, pl); // beside the world, for wide windows
   }
-  return out;
+  return out.filter(it => it.x < SHELF_END.x + 62);
 })();
 const WHIPS = (() => { const r = seeded(19); return Array.from({ length: 16 }, () => ({ x: 20 + r() * 640, h: 26 + r() * 40, ph: r() * TAU, s: r(), col: CORAL[(r() * CORAL.length) | 0], pl: 1 })); })();
 
@@ -75,7 +78,7 @@ function fanBranch(g, x, y, a, len, w, d, r) {
   if (d) for (const k of [-1, 1]) fanBranch(g, x2, y2, a + k * (0.24 + r() * 0.26), len * (0.76 + r() * 0.12), Math.max(0.5, w * 0.68), d - 1, r);
 }
 function drawCoral(g, it) {
-  const r = seeded(it.seed), x = it.x, c = coralCol(it), k = it.kind, z = it.size * (1 - 0.55 * Math.min(1, scarAt(x) * 1.3)), y = bed2(x) + PLANE.dy[it.pl] + 3; // trawled coral is broken off short
+  const r = seeded(it.seed), x = it.x, c = coralCol(it), k = it.kind, z = it.size * (1 - 0.55 * Math.min(1, scarAt(x) * 1.3)), y = rockY(x) + PLANE.dy[it.pl] + 3; // trawled coral is broken off short
   g.lineCap = 'round'; g.lineJoin = 'round';
   if (k < 0.15) { // staghorn
     const n = 2 + (r() * 2 | 0); for (let i = 0; i < n; i++) stag(g, x + (i - n / 2) * 7 * z, y, -Math.PI / 2 + (i - (n - 1) / 2) * 0.4 + (r() - 0.5) * 0.3, (12 + r() * 6) * z, 5.2 * z, 3, r, c); }
@@ -127,11 +130,25 @@ function reefBed(g, x0, dy, top, bot, seed) {
   const grey = c => reefLight(mixHex(mixHex(c, '#4c4532', REEF.dull * 0.4), '#45433a', hypoAt(300) * 0.6), 0.72);
   gr.addColorStop(0, grey(top)); gr.addColorStop(1, grey(bot));
   g.fillStyle = gr; g.beginPath(); g.moveTo(x0, REEF_Y1);
-  let x = x0; for (; x <= REEF_X1 && bed2(x) < 872; x += 7) g.lineTo(x, bed2(x) + dy + (r() - 0.5) * 5);
-  g.bezierCurveTo(x + 18, 930 + dy, x - 60, 1060, 460, REEF_Y1); g.fill();
+  let x = x0; for (; rockY(x) < 985; x += 7) g.lineTo(x, rockY(x) + dy + (r() - 0.5) * 5);
+  for (let i = 0, a = x, b = rockY(x) + dy; i <= 12; i++) { const k = i / 12; g.lineTo(a + (440 - a) * k * k + (r() - 0.5) * 16, b + (REEF_Y1 - b) * k + (r() - 0.5) * 6); } // and back in under it, to the wall of the deep
+  g.fill();
   for (let i = 0, n = Math.round((x - x0) * 0.4); i < n; i++) {
-    const px = x0 + r() * (x - x0), py = bed2(px) + dy + 2 + r() * r() * 90;
+    const px = x0 + r() * (x - x0), py = rockY(px) + dy + 2 + r() * r() * 90;
     g.fillStyle = r() < 0.5 ? 'rgba(190,225,220,.13)' : 'rgba(0,8,16,.22)'; g.beginPath(); g.ellipse(px, py, 1 + r() * 5, 0.8 + r() * 2.2, 0, 0, TAU); g.fill();
+  }
+}
+// What lies around the feet of a plane's corals: sand and rubble heaped against them, so that they stand in the ground and not on a line.
+function reefFoot(g, x0, dy, top, seed) {
+  const r = seeded(seed), end = SHELF_END.x + 70, grey = (c, k) => reefLight(mixHex(mixHex(c, '#4c4532', REEF.dull * 0.4), '#45433a', hypoAt(300) * 0.6), k);
+  const heap = x => 5 + 5 * Math.sin(x * 0.043 + seed) + 4 * Math.sin(x * 0.117 + seed * 2) + 2.5 * Math.sin(x * 0.31);
+  g.fillStyle = grey(top, 0.72); g.beginPath(); g.moveTo(x0, rockY(x0) + dy + 16);
+  for (let x = x0; x <= end; x += 5) g.lineTo(x, rockY(x) + dy + 3 - Math.max(0, heap(x)) + (r() - 0.5) * 2.5);
+  for (let x = end; x >= x0; x -= 20) g.lineTo(x, rockY(x) + dy + 16); g.fill();
+  for (let i = 0, n = Math.round((end - x0) * 0.32); i < n; i++) { // stones and broken coral
+    const x = x0 + r() * (end - x0), y = rockY(x) + dy + 4 - Math.max(0, heap(x)) * r(), w = 1.6 + r() * r() * 7, c = r() < 0.22 ? CORAL[(r() * CORAL.length) | 0] : top;
+    g.fillStyle = grey(dim(c, 0.45), 0.72); g.beginPath(); g.ellipse(x, y + 0.8, w, w * 0.62, (r() - 0.5) * 0.6, 0, TAU); g.fill();
+    g.fillStyle = grey(lit(c, 0.16), 0.72); g.beginPath(); g.ellipse(x - w * 0.12, y - w * 0.1, w * 0.78, w * 0.4, 0, 0, TAU); g.fill();
   }
 }
 // Two canvases: the one on show, and the one being painted. Painting takes a few dozen ms in all, so it goes a few ms per frame and the
@@ -141,7 +158,7 @@ const reefCanvas = () => { const c = document.createElement('canvas'); c.width =
 function reefJobs(g, x0) {
   const jobs = [], items = REEF_ITEMS.filter(it => it.x > x0 - 60);
   const bed = [[-8, '#1d6078', '#07283c', 5], [3, '#2a6f7c', '#062234', 6], [14, '#2f6d72', '#041823', 8]];
-  for (let pl = 0; pl < 3; pl++) { jobs.push(() => reefBed(g, x0, ...bed[pl])); for (const it of items) if (it.pl === pl) jobs.push(() => drawCoral(g, it)); }
+  for (let pl = 0; pl < 3; pl++) { jobs.push(() => reefBed(g, x0, ...bed[pl])); for (const it of items) if (it.pl === pl) jobs.push(() => drawCoral(g, it)); jobs.push(() => reefFoot(g, x0, bed[pl][0], bed[pl][1], 11 + pl)); }
   jobs.push(() => { // shade gathering at the foot, and the wall going dark into the deep
     const sg = g.createLinearGradient(0, 690, 0, REEF_Y1); sg.addColorStop(0, 'rgba(2,16,30,0)'); sg.addColorStop(0.34, 'rgba(2,12,22,.62)'); sg.addColorStop(0.7, 'rgba(4,17,26,.96)'); sg.addColorStop(1, 'rgba(4,17,26,1)');
     g.globalCompositeOperation = 'source-atop'; g.fillStyle = sg; g.fillRect(x0, REEF_Y0, REEF_X1 - x0, REEF_Y1 - REEF_Y0); g.globalCompositeOperation = 'source-over';

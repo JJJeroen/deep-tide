@@ -125,7 +125,7 @@ function whaleBody() { // the outline, nose to the right, used for the living wh
   ctx.lineTo(110, 8); ctx.quadraticCurveTo(104, 18, 84, 18); ctx.quadraticCurveTo(10, 24, -60, 14); ctx.quadraticCurveTo(-120, 8, -152, 2); ctx.closePath();
 }
 function drawSkeleton(x, y, dir, a) { // spine, ribs and skull; it stays long after the flesh is gone
-  ctx.save(); ctx.translate(x, y); ctx.scale(dir, 1); ctx.globalAlpha = a;
+  ctx.save(); ctx.translate(x, y); ctx.scale(dir, 1); ctx.globalAlpha *= a;
   ctx.strokeStyle = '#ded6c4'; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(-150, 0); ctx.quadraticCurveTo(-20, -12, 70, -6); ctx.stroke();
   for (let i = -8; i <= 4; i++) { ctx.beginPath(); ctx.moveTo(i * 12, -8 + Math.abs(i) * 0.3); ctx.quadraticCurveTo(i * 12 + 6, -28, i * 12 + 12, -2); ctx.stroke(); }
@@ -173,13 +173,18 @@ function drawFallsAndBones(t) {
     ctx.restore();
   }
 }
+const intoDeep = () => clamp01(((innerHeight - (shooting ? 0 : barH) - oy) / scale - DEEP_TOP) / 140);
 function drawDeep(t) {
   if (!deepVisible()) { if (D.whale && D.whale.y < DEEP_TOP + 100) drawSpermWhale(D.whale, t); return; }
   drawFallsAndBones(t);
-  for (const a of D.agents) {
+  // its animals come in as the view goes down: from above, only a tentacle would show along the lower edge
+  const into = intoDeep();
+  if (into > 0) for (const a of D.agents) {
+    ctx.globalAlpha = into;
     if (a.k === 'lantern') drawLantern(a); else if (a.k === 'angler') drawAngler(a, t); else if (a.k === 'squid') drawSquid(a, t);
     else if (a.k === 'hagfish') drawHagfish(a, t); else drawCrab(a, t);
   }
+  ctx.globalAlpha = 1;
   if (D.whale) drawSpermWhale(D.whale, t);
 }
 
@@ -206,19 +211,20 @@ function drawDeepDark(t) {
 function drawDeepGlows(t) {
   if (!deepVisible()) return;
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  const into = intoDeep();
   ctx.globalAlpha = 0.6; ctx.drawImage(glow('#ff8a4c'), VENT.x - 70, floorY(VENT.x) - 110, 140, 140); // the vent's heat
   for (const a of D.agents) {
     if (a.k === 'lantern') { // photophores that draw the fish: a row along the curve of the belly, a bright one at the eye,
       // a small one at the tail; blinking now and then. A straight row of dots read as a dash, not an animal.
       const f = a.face || 1, on = Math.sin(t * 0.7 + a.ph * 5) > -0.85 ? 1 : 0.2;
-      ctx.globalAlpha = 0.35 * on; ctx.drawImage(glow('#5fd0ff'), a.x - 11, a.y - 7, 22, 15);
-      ctx.globalAlpha = 0.9 * on; ctx.fillStyle = '#8fe8ff'; ctx.beginPath();
+      ctx.globalAlpha = 0.35 * on * into; ctx.drawImage(glow('#5fd0ff'), a.x - 11, a.y - 7, 22, 15);
+      ctx.globalAlpha = 0.9 * on * into; ctx.fillStyle = '#8fe8ff'; ctx.beginPath();
       for (const [px, py] of LANTERN_DOTS) { const x = a.x + px * f, y = a.y + py; ctx.moveTo(x + 0.85, y); ctx.arc(x, y, 0.85, 0, 6.283); }
       ctx.fill();
       ctx.fillStyle = '#d4f8ff'; ctx.beginPath(); ctx.arc(a.x + 6.4 * f, a.y - 0.8, 1.2, 0, 6.283); ctx.fill(); // by the eye
     } else if (a.k === 'angler') {
       const p = lurePos(a, t), pulse = 0.75 + 0.25 * Math.sin(t * 2.2 + a.ph);
-      ctx.globalAlpha = pulse; ctx.drawImage(glow('#9fffe0'), p.x - 22, p.y - 22, 44, 44);
+      ctx.globalAlpha = pulse * into; ctx.drawImage(glow('#9fffe0'), p.x - 22, p.y - 22, 44, 44);
       ctx.fillStyle = '#eafff8'; ctx.beginPath(); ctx.arc(p.x, p.y, 2, 0, 6.283); ctx.fill();
     }
   }

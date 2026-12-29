@@ -148,6 +148,16 @@ const HOLE = (() => {
 const DARK_AT = [0, 0.3, 0.55, 0.8, 1]; // share of the column
 const DARKNESS = { plain: { day: [0, 0.05, 0.16, 0.3, 0.42], night: [0.34, 0.4, 0.48, 0.56, 0.64] }, // alpha; moonlight still reaches down
   water: { day: [0, 0.02, 0.06, 0.12, 0.18], night: [0.10, 0.16, 0.24, 0.32, 0.40] } }; // the shader's water darkens with depth by itself: this is for the animals in it
+// At night an animal is a dark shape, and has colour only where something shines on it: moonlight just under the surface, jellyfish, a trawler's
+// lamps. (Laid over the animals only, before the darkness of the water itself; it borrows that canvas.)
+function nightShade() {
+  dg.globalCompositeOperation = 'source-over'; dg.globalAlpha = 1; dg.clearRect(0, 0, DW, DH);
+  const g = dg.createLinearGradient(0, 0, 0, DH); g.addColorStop(0, `rgba(3,16,32,${(0.34 * MOOD.n).toFixed(3)})`); g.addColorStop(0.35, `rgba(3,14,29,${(0.54 * MOOD.n).toFixed(3)})`); g.addColorStop(1, `rgba(2,10,22,${(0.58 * MOOD.n).toFixed(3)})`);
+  dg.fillStyle = g; dg.fillRect(0, 0, DW, DH); dg.globalCompositeOperation = 'destination-out';
+  for (const L of sceneLights()) { const r = L.r > 100 ? L.r * 1.15 : 105; dg.globalAlpha = L.r > 100 ? Math.min(1, L.s * 1.6) : 0.85; dg.drawImage(HOLE, (L.x - r) * DS, (L.y - r) * DS, 2 * r * DS, 2 * r * DS); }
+  dg.globalAlpha = 1; dg.globalCompositeOperation = 'source-over';
+  return darkCanvas;
+}
 function drawDark(lights) {
   dg.globalCompositeOperation = 'source-over'; dg.globalAlpha = 1; dg.clearRect(0, 0, DW, DH);
   const g = dg.createLinearGradient(0, 0, 0, DH), n = MOOD.n, { day, night } = WATER.on ? DARKNESS.water : DARKNESS.plain;
@@ -354,10 +364,10 @@ function drawEdges() {
 }
 function drawRuler() {
   const fs = Math.max(11, 9.5 / scale);
-  ctx.save(); if (panMode) ctx.translate(cam.x, 0); // pan mode: the ruler stays at the left of the screen
+  ctx.save(); ctx.translate(panMode ? cam.x : viewL(), 0); // the ruler stands at the left of the screen, also where the water goes on beside the world
   ctx.font = `600 ${fs}px ui-sans-serif, system-ui, sans-serif`; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
   ctx.lineJoin = 'round'; ctx.lineWidth = 3 / scale; ctx.strokeStyle = 'rgba(2,7,13,.55)'; // a dark rim keeps them readable on light water
-  const under = y => oy + y * scale > innerHeight - barH; // a label behind the toolbar would peek out beside it
+  const under = y => oy + y * scale > innerHeight - barH || oy + y * scale < titleB + 6; // a label behind the toolbar or the title would peek out beside it
   const text = (s, x, y, a) => { ctx.strokeText(s, x, y); ctx.fillStyle = `rgba(214,234,240,${a})`; ctx.fillText(s, x, y); };
   const tick = (y, label) => { if (under(y)) return; ctx.fillStyle = 'rgba(214,234,240,.5)'; ctx.fillRect(0, y, 12, 1.5); text(label, 16, y, 0.85); };
   for (let m = 10; m <= 40; m += 10) tick(m / DEPTH_M * WH, m + ' m'); // 50 m would sit on the reef shelf

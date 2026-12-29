@@ -23,6 +23,7 @@ let baseScale = 1; // the fitted scale: `scale` is this, times the follow zoom (
 // On a portrait phone the species panel is folded to a strip (index.html); opened, it lies over the water and the
 // column stays where the strip put it.
 let topReserve = 0, barH = 0, stripBottom = 0, titleFit = 0, fitKey = '', panelsNow = 0;
+let titleB = 0; // where the title panel ends (scene.js drawRuler)
 function measureChrome() {
   const bar = document.getElementById('bar'), st = document.getElementById('stats'), db = document.getElementById('depthBtn');
   const tt = document.getElementById('title'), hint = document.getElementById('hint'), portrait = innerWidth <= 760 && innerHeight > innerWidth && st && tt;
@@ -40,6 +41,7 @@ function measureChrome() {
     const cls = ['open', 'deepview'].filter(c => st.classList.contains(c));
     st.classList.remove(...cls); stripBottom = st.getBoundingClientRect().bottom; st.classList.add(...cls);
   }
+  if (tt && innerWidth > 0) titleB = tt.getBoundingClientRect().bottom;
   topReserve = portrait ? Math.round(Math.max(titleFit, stripBottom)) + 6 : 0;
   // where the panels end now (a run's panel grows with its warnings): the pan track stays visible below them
   panelsNow = portrait ? Math.round(Math.max(titleR.bottom, st.classList.contains('open') ? 0 : st.getBoundingClientRect().bottom)) + 6 : 0;
@@ -229,12 +231,12 @@ function strokeDeadTop(pts, k) {
   const seg = i => { const [xa, ya] = ends[i - 1], [x, y] = ends[i], [xb, yb] = ends[i + 1]; ctx.quadraticCurveTo(x, Y(x, y), (x + xb) / 2, Y((x + xb) / 2, (y + yb) / 2)); };
   const from = i => { const [xa, ya] = ends[i - 1], [x, y] = ends[i]; ctx.moveTo((xa + x) / 2, Y((xa + x) / 2, (ya + y) / 2)); };
   ctx.save(); ctx.lineJoin = 'round';
-  ctx.strokeStyle = `rgba(150,150,146,${(0.06 * k).toFixed(3)})`; ctx.lineWidth = 22; // a soft band, one stroke so it does not bead
-  ctx.beginPath(); from(1); for (let i = 1; i < ends.length - 1; i++) seg(i); ctx.stroke();
-  ctx.lineWidth = Math.max(1.6, 1.2 / scale);
-  for (let i = 1; i < ends.length - 1; i++) {
-    ctx.strokeStyle = `rgba(205,203,195,${(0.27 * k * A(ends[i][0])).toFixed(3)})`;
-    ctx.beginPath(); from(i); seg(i); ctx.stroke();
+  ctx.beginPath(); from(1); for (let i = 1; i < ends.length - 1; i++) seg(i); // soft bands over each other, one stroke each so they do not bead
+  for (const [w, a] of [[64, 0.022], [40, 0.028], [20, 0.034]]) { ctx.strokeStyle = `rgba(168,168,158,${(a * k).toFixed(3)})`; ctx.lineWidth = w; ctx.stroke(); }
+  ctx.fillStyle = 'rgb(196,194,182)'; // and what has died gathers along it, thicker in some places than in others
+  for (let i = 1; i < ends.length - 1; i++) for (let j = 0; j < 7; j++) {
+    const h = hash(i * 7.3 + j * 1.9), x = ends[i][0] + (h - 0.5) * GC + Math.sin(t * 0.16 + h * 40) * 7, d = hash(h * 31 + j) - 0.5;
+    ctx.globalAlpha = 0.34 * k * A(x) * (1 - Math.abs(d) * 1.4); ctx.fillRect(x, Y(x, ends[i][1]) + d * 30, 1.2 + h * 1.6, 1 + h);
   }
   ctx.restore();
 }
@@ -261,7 +263,7 @@ function drawAgents(t) {
   }
   ctx.globalAlpha = 1;
   const list = S.agents.filter(a => SPRITES[a.t]).map(a => [farness(a), a]).sort((p, q) => q[0] - p[0]); // far ones first
-  onLayer(g => { for (const [z, a] of list) drawAnimal(g, a, z, t); }, 0.75);
+  onLayer(g => { for (const [z, a] of list) drawAnimal(g, a, z, t); }, 0.75, nightShade);
 }
 function drawAnimal(g, a, z, t) {
   const sp = SPECIES[a.t], spr = SPRITES[a.t], k = bodyK(a);
@@ -292,8 +294,10 @@ function drawEffects() {
   for (const e of S.effects) {
     const k = e.t / 0.5;
     if (e.kind !== 1) continue; // 0 = plankton eaten (too small to mark); 2 = caught, drawn as a haul instead
-    ctx.strokeStyle = `rgba(255,120,80,${0.7 * (1 - k)})`;
-    ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(e.x, e.y, 3 + k * 14, 0, 6.283); ctx.stroke();
+    for (let i = 0; i < 6; i++) { // a fish was taken: a few of its scales are left, glinting
+      const h = hash(e.x * 0.37 + i * 1.7), a = h * 6.283, d = 2 + (3 + 9 * hash(h * 9 + i)) * Math.sqrt(k);
+      ctx.fillStyle = `rgba(226,240,240,${(0.8 * (1 - k)).toFixed(3)})`; ctx.fillRect(e.x + Math.cos(a) * d - 0.8, e.y + Math.sin(a) * d * 0.8 + k * 4 - 0.6, 1.7, 1.2);
+    }
   }
 }
 
@@ -423,13 +427,14 @@ function drawGhost(gn, t, gx, gy, squeeze = 1) {
   {
     const sh = ghostShape(gn), fray = Math.max(0, 1 - gn.age / GHOST.life), a = 0.25 + 0.5 * fray, W = GHOST.w * (0.6 + 0.4 * squeeze), H = GHOST.h * squeeze;
     ctx.save(); ctx.translate(gx, gy); ctx.rotate(sh.lean + Math.sin(t * 0.35 + gx) * 0.05);
-    drawGhostMesh(sh, W, H, t, a);
+    drawGhostMesh(sh, W, H, t, a, true);
     for (const c of gn.held) { // the catch nobody will haul up
       const spr = SPRITES[c.t]; if (!spr) continue;
       const fr = spr.tints[Math.min(2, spr.tints.length - 1)][0], k = Math.min((DRAW_K[SPECIES[c.t].id] || 1.6) * 0.8, W * 1.7 / spr.w); // never longer than the net
       ctx.save(); ctx.translate(Math.max(-W * 0.7, Math.min(W * 0.7, c.dx)), Math.max(-H * 0.6, Math.min(H * 0.6, c.dy))); ctx.rotate(c.ang + 0.6); ctx.globalAlpha = 0.45 + 0.4 * fray;
       ctx.drawImage(fr, spr.x0 * k, spr.y0 * k, spr.w * k, spr.h * k); ctx.restore();
     }
+    if (gn.held.length) drawGhostMesh(sh, W, H, t, a, false); // the twine lies over it too
     ctx.restore();
   }
 }
